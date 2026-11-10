@@ -1,0 +1,40 @@
+# Project memory / background
+
+This file exists so future sessions (human or Claude) don't have to
+rediscover context that only lives in chat history. Keep it updated as
+decisions get made — append, don't rewrite history.
+
+## Why this repo exists
+
+Ahmed (the repo owner) is preparing ahead of an expected ask from Resala
+(the org he volunteers/works with). The trigger was a conversation he had
+with a colleague (Mariam) about how painful the current Google Sheets
+workflow is for one of their reporting processes. He proposed building a
+proper UI instead of editing raw sheets, and mentioned it to another
+contact (Kholoud) over chat, along with a link to an already-deployed
+Google Apps Script web app example of that kind of thing (a convoy/
+"قافلة" report form).
+
+Nothing has been formally requested by Resala yet — this repo is prep
+work, a dev environment, so Ahmed has tooling ready whenever something
+is actually requested. **No specific app has been started here yet.**
+
+## Decisions made in this repo
+
+- Dev tooling is `clasp` (Google's official Apps Script CLI), invoked
+  via an npm script (`npm run clasp:login`) so nobody needs a global
+  install.
+- Apps Script projects will live under `apps/<project-name>/`, one
+  directory per deployed script, created when a project actually starts
+  — not pre-scaffolded speculatively.
+- `.clasp.json` (contains a project's real `scriptId`) and `.clasprc.json`
+  (contains the OAuth token) are both gitignored — see
+  `docs/WORKFLOW.md` for how each person sets theirs up locally.
+- Branches in this repo get descriptive names, not harness-generated
+  random ones — rename immediately if a tool creates one before any
+  commits exist.
+
+## Open questions / next steps
+
+- No formal ask from Resala yet. When one lands, start the relevant
+  project under `apps/<name>/` following `docs/WORKFLOW.md`.

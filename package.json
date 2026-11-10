@@ -1,0 +1,12 @@
+{
+  "name": "resala",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Resala tooling — Google Apps Script web apps, developed locally with clasp.",
+  "scripts": {
+    "clasp:login": "clasp login --no-localhost"
+  },
+  "devDependencies": {
+    "@google/clasp": "^3.4.1"
+  }
+}

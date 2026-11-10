@@ -1,0 +1,10 @@
+node_modules/
+
+# clasp credentials and machine-specific project binding — never commit these
+.clasprc.json
+apps/**/.clasp.json
+
+# local env/secrets
+.env
+.env.*
+!.env.example
