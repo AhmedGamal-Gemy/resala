@@ -321,3 +321,15 @@ test('busy lock asks the page to retry', () => {
   s.state.lockFree = false;
   assert.deepEqual(apply(s, newFamily()), { busy: true });
 });
+
+test('the first visit prepares the copy, only for the owner and never the original', () => {
+  const tabs = (s) => s.book.list.map((t) => t.name).filter((n) => n.startsWith('_app'));
+  const copy = raw('تجربة'), original = raw('المعادي 2027'), stranger = raw('تجربة');
+  copy.box.doGet({ parameter: {} });
+  assert.deepEqual(tabs(copy), ['_app_users', '_app_log']);
+  assert.equal(one(copy, newFamily()).ok, true);
+  original.box.doGet({ parameter: {} });
+  stranger.state.email = '';
+  stranger.box.doGet({ parameter: {} });
+  assert.deepEqual([...tabs(original), ...tabs(stranger)], []);
+});

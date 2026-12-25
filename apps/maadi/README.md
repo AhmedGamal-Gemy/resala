@@ -31,7 +31,7 @@ Before you start: use a private window and sign in to **one** Google account onl
 5. Click **+ > HTML**, name it exactly `index`, and paste over what is there. Repeat with the name `notice`.
 6. Save with **Ctrl+S**.
 
-**C. Prepare the sheet**
+**C. Prepare the sheet** (the owner's first visit to the page also does this by itself)
 
 1. Reload the copy. After a few seconds a menu called **التطبيق** appears.
 2. Choose **1. تجهيز الملف**. Google asks for permission. If it says the app is not verified, choose **Advanced**, then **Go to ...**.

@@ -18,10 +18,12 @@ function applyOp_(user, opId, op, since) {
   }
 }
 
+function isCopy_() { return SpreadsheetApp.getActive().getName().indexOf(COPY_MARK) >= 0; }
+
 /** Only a prepared copy may be written to. */
 function isReady_() {
   var book = SpreadsheetApp.getActive();
-  return book.getName().indexOf(COPY_MARK) >= 0 && !!book.getSheetByName(TABS.users) && !!book.getSheetByName(TABS.log);
+  return isCopy_() && !!book.getSheetByName(TABS.users) && !!book.getSheetByName(TABS.log);
 }
 
 function runOp_(ctx, op) {

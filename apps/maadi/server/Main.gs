@@ -6,6 +6,7 @@ function doGet(e) {
   try {
     tab_(TABS.families);
     user = findUser_(key);
+    if (user === OWNER && !key && isCopy_() && !isReady_()) setupSheet_(); // the owner's first visit prepares the copy
   } catch (error) {
     console.error(error);
     return notice_('التطبيق لا يستطيع فتح الشيت', 'أخبر المسؤول عن التطبيق أن يراجع اسم الصفحة وصلاحيات التطبيق، ثم افتح الرابط مرة أخرى.');

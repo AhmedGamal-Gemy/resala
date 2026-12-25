@@ -2,7 +2,7 @@
 
 function setupSheet_() {
   var book = SpreadsheetApp.getActive();
-  if (book.getName().indexOf(COPY_MARK) < 0) throw new Error('هذا ليس ملف التجربة. اسم الملف يجب أن يحتوي على كلمة: ' + COPY_MARK);
+  if (!isCopy_()) throw new Error('هذا ليس ملف التجربة. اسم الملف يجب أن يحتوي على كلمة: ' + COPY_MARK);
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {

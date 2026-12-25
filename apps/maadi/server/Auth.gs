@@ -9,6 +9,8 @@ function hash_(text) {
   return hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, text));
 }
 
+var OWNER = 'المالك';
+
 /** Returns the person's name, or '' when the link is not valid. */
 function findUser_(key) {
   if (key) {
@@ -18,7 +20,7 @@ function findUser_(key) {
     if (hit) return String(hit[0]);
   }
   var email = Session.getActiveUser().getEmail();
-  return email && email === Session.getEffectiveUser().getEmail() ? 'المالك' : '';
+  return email && email === Session.getEffectiveUser().getEmail() ? OWNER : '';
 }
 
 function requireUser_(key) {
