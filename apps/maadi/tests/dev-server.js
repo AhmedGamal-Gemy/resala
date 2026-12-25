@@ -1,10 +1,16 @@
 /** Runs the app on this computer with made-up families: npm start, then open http://localhost:8080 */
-const http = require('http');
+const http = require('http'), fs = require('fs'), path = require('path');
 const { newServer } = require('./fixture');
 
-const bridge = `<script>window.google={script:{history:{push(){},setChangeHandler(){}},run:(function make(ok,no){return new Proxy({},{get:(_,k)=>
-k==='withSuccessHandler'?f=>make(f,no):k==='withFailureHandler'?f=>make(ok,f):(...a)=>{fetch('/call',{method:'POST',body:JSON.stringify([k,a])})
-.then(r=>r.json()).then(r=>r.error?no(new Error(r.error)):ok(r.value),no)}})})()}}</script>`;
+const head = '<head><meta name="viewport" content="width=device-width,initial-scale=1"><script>' +
+  fs.readFileSync(path.join(__dirname, 'dev-bridge.js'), 'utf8') + '</script>';
+
+function answer(app, body) {
+  const [name, args] = JSON.parse(body);
+  try {
+    return { value: ['apiSync', 'apiApply'].includes(name) ? app.call(name, ...args) : null };
+  } catch (e) { return { error: e.message }; }
+}
 
 module.exports = function start(port, app = newServer()) {
   return new Promise((done) => {
@@ -12,17 +18,14 @@ module.exports = function start(port, app = newServer()) {
       if (q.url === '/call') {
         let body = '';
         q.on('data', (d) => { body += d; }).on('end', () => {
-          const [fn, args] = JSON.parse(body);
-          let out;
-          try { out = { value: ['apiSync', 'apiApply'].includes(fn) ? app.call(fn, ...args) : null }; } catch (e) { out = { error: e.message }; }
           r.setHeader('content-type', 'application/json');
-          r.end(JSON.stringify(out));
+          r.end(JSON.stringify(answer(app, body)));
         });
         return;
       }
-      const url = new URL(q.url, 'http://x');
+      const parameter = Object.fromEntries(new URL(q.url, 'http://x').searchParams);
       r.setHeader('content-type', 'text/html; charset=utf-8');
-      r.end(app.box.doGet({ parameter: Object.fromEntries(url.searchParams) }).html.replace('<head>', '<head><meta name="viewport" content="width=device-width,initial-scale=1">' + bridge));
+      r.end(app.box.doGet({ parameter }).html.replace('<head>', () => head));
     }).listen(port, '127.0.0.1', () => done({ app, url: `http://localhost:${web.address().port}`, close: () => web.close() }));
   });
 };

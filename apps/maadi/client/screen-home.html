@@ -1,39 +1,43 @@
 <script>
-/* Home: four tasks, search, and the list of families. */
-var HOME = { q: '', limit: 40 };
+/* Home: add a family, or find one. */
+var HOME = { q: '', limit: 40, onlyTodo: false, scroll: 0 };
 
+/* Every typed word must appear somewhere, in any order. A phone may be typed with spaces or +20. */
 function searchFamilies() {
-  var q = HOME.q.trim().toLowerCase().replace(/[أإآ]/g, 'ا');
+  var words = simple(HOME.q).split(' '), phone = /^[\d+\s()-]{4,}$/.test(digits(HOME.q).trim()) ? tidyValue('phone', HOME.q) : '';
   return families().filter(function (f) {
-    return !q || [f.listName, f.father, f.mother, f.phone, 'ma' + f.id].join(' ').toLowerCase().replace(/[أإآ]/g, 'ا').indexOf(q) >= 0;
+    var text = simple([f.listName, f.father, f.mother, f.phone, 'ma' + f.id].join(' '));
+    return words.every(function (w) { return text.indexOf(w) >= 0; }) || (phone && f.phone.indexOf(phone) >= 0);
   }).sort(function (a, b) { return b.id - a.id; });
 }
+function familyRow(f) {
+  var facts = ['MA' + f.id, f.area.trim(), people(f.size)].filter(Boolean).map(esc).join('، ');
+  return button('row', 'openFamily', f.id, '<span><b>' + bdi(familyName(f)) + '</b><small>' + facts + '</small></span>' +
+    '<span class="tag' + (f.cls ? '' : ' todo') + '">' + bdi(CLASS_NAMES[f.cls]) + '</span>');
+}
+function noCodeNote() {
+  var n = DB.meta.noCode;
+  return n ? '<p class="note">أسر لا تظهر لأن كودها غير صحيح: ' + n + '</p>' : '';
+}
 function homeList() {
-  var found = searchFamilies();
-  if (!found.length) return '<p class="note">' + (HOME.q ? 'لا توجد أسرة بهذا الاسم. جرّب جزءًا من الاسم أو الكود.' : 'لا توجد أسر بعد. ابدأ بأسرة جديدة.') + '</p>';
-  return found.slice(0, HOME.limit).map(function (f) { return familyRow(f, 'openFamily'); }).join('') +
-    (found.length > HOME.limit ? button('cta alt', 'more', '', 'عرض المزيد') : '');
-}
-function task(cls, action, value, icon, title, note) {
-  return button(cls, action, value, '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + icon + '"/></svg><span><b>' + title + '</b><small>' + note + '</small></span>');
-}
-function homeTasks() {
-  var month = new Date().getMonth();
-  var bags = families().filter(function (f) { return f.bags && !f.months[month]; }).length;
-  var visits = inState('visit', 'later').length, ready = inState('ready', 'ordered').length;
-  return '<div class="tasks">' +
-    task('main', 'newFamily', '', 'M12 5v14M5 12h14', 'أسرة جديدة', '4 خطوات قصيرة') +
-    task('', 'go', 'bags', 'M5 8h14l1 13H4zM9 8V6a3 3 0 0 1 6 0v2', 'توزيع الشنط', bags ? 'باقي ' + famCount(bags) : 'اكتمل التوزيع') +
-    task('', 'go', 'visits', 'M3 11l9-8 9 8M6 9v11h12V9M10 20v-6h4v6', 'زيارات', visits ? 'في الانتظار: ' + famCount(visits) : 'لا توجد زيارات') +
-    task('', 'go', 'order', 'M2 6h12v10H2zM14 10h4l4 3v3h-8M6 19.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3M18 19.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3', 'طلبية القافلة', ready ? 'جاهز: ' + famCount(ready) : 'لا توجد أسر جاهزة') +
-    '</div><h2>كل الأسر (' + families().length + ')</h2>';
+  var found = searchFamilies(), todo = found.filter(function (f) { return !f.cls; });
+  var chip = todo.length ? '<div class="chips filter">' +
+    button('', 'onlyTodo', '', 'لم تُقيّم (' + todo.length + ')', 'aria-pressed="' + HOME.onlyTodo + '"') + '</div>' : '';
+  if (HOME.onlyTodo && todo.length) found = todo;
+  var empty = HOME.q ? 'لا توجد أسرة بهذا الاسم. جرّب جزءًا من الاسم أو الكود.' : 'لا توجد أسر بعد. ابدأ بأسرة جديدة.';
+  if (!found.length) return noCodeNote() + '<p class="note">' + empty + '</p>';
+  return noCodeNote() + '<h2>' + (HOME.q ? 'نتائج البحث' : 'الأسر') + ' (' + found.length + ')</h2>' + chip +
+    found.slice(0, HOME.limit).map(familyRow).join('') + (found.length > HOME.limit ? button('cta alt', 'more', '', 'عرض المزيد') : '');
 }
 SCREENS.home = function () {
   return {
-    title: 'ماذا تريد أن تعمل؟', root: true,
-    under: '<input class="find" id="q" type="search" placeholder="ابحث بالاسم أو الكود أو التليفون" aria-label="بحث" value="' + esc(HOME.q) + '">',
-    body: '<div id="found">' + (HOME.q ? '' : homeTasks()) + homeList() + '</div>'
+    title: 'أسر المعادي', root: true,
+    under: '<input class="find" id="q" type="search" placeholder="ابحث بالاسم أو الكود أو التليفون" ' +
+      'aria-label="بحث" value="' + esc(HOME.q) + '">',
+    body: button('cta', 'newFamily', '', '+ أسرة جديدة') + '<div id="found">' + homeList() + '</div>'
   };
 };
 ACTIONS.more = function () { HOME.limit += 60; draw(); };
+ACTIONS.onlyTodo = function () { HOME.onlyTodo = !HOME.onlyTodo; draw(); };
+ACTIONS.openFamily = function (id) { leaveTo('family', Number(id)); };
 </script>

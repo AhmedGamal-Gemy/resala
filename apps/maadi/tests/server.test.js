@@ -1,38 +1,45 @@
 const test = require('node:test'), assert = require('node:assert');
-const { newServer, raw } = require('./fixture');
-const zeros = (n) => Array(n).fill(0);
-let n = 0;
-const apply = (s, ...ops) => s.call('apiApply', '', 'op' + ++n, ops, '');
-const one = (s, op) => apply(s, op).results[0];
-const get = (s, id) => s.call('apiSync', '', '').families.find((f) => f.id === id);
-const visit = (s, id, items, result = 'نعم') => one(s, { type: 'saveVisit', id, result, items, damaged: zeros(6), was: get(s, id).visit });
-const items = (o) => zeros(17).map((_, i) => o[i] || 0);
-const newFamily = (o) => ({ type: 'addFamily', family: { listName: 'أسرة جديدة', area: 'منطقة المسجد', size: 6, type: 'عام', cls: 'A', items: items({ 0: 1 }), damaged: zeros(6), ...o } });
+const { newServer, raw, col, AREA_NAMES } = require('./fixture');
+const { formatDay } = require('./fake-values');
 
-test('setup refuses the original sheet and is safe to run twice', () => {
+let n = 0;
+const apply = (s, op, id = 'op' + ++n) => s.call('apiApply', '', id, op, '');
+const one = (s, op, id) => apply(s, op, id).result;
+const all = (s) => s.call('apiSync', '', '').families;
+const get = (s, id) => all(s).find((f) => f.id === id);
+const list = (size, o, zero = 0) => Array(size).fill(zero).map((z, i) => (i in o ? o[i] : z));
+const items = (o) => list(17, o), services = (...on) => list(8, Object.fromEntries(on.map((i) => [i, true])), false);
+const newFamily = (o) => ({ type: 'addFamily', family: { listName: 'أسرة جديدة', area: AREA_NAMES[1], size: 6, type: 'عام', cls: 'A', date: '2026-12-25', items: items({ 0: 1 }), ...o } });
+const edit = (s, id, set, was, more) => {
+  const f = get(s, id) || {};
+  return one(s, { type: 'editFamily', id, who: f.who, set, was: was || Object.fromEntries(Object.keys(set).map((k) => [k, f[k]])), ...more });
+};
+const sheet = (s) => s.book.getSheetByName('إدخال').cells;
+const cell = (s, id, letters) => sheet(s)[id - 1001 + 3][col(letters) - 1];
+/** Which cells differ after doing something, as "row:col". */
+const changed = (s, act) => {
+  const before = sheet(s).map((r) => [...r]);
+  act();
+  return sheet(s).flatMap((r, i) => r.flatMap((v, k) => (Object.is(v, before[i][k]) ? [] : [`${i + 1}:${k + 1}`])));
+};
+
+test('setup refuses the original sheet, adds two tabs only, and is safe to run twice', () => {
   assert.throws(() => raw('المعادي 2027').box.setupSheet_(), /تجربة/);
-  const s = newServer();
-  s.box.setupSheet_();
-  assert.equal(get(s, 1002).months[0], true);
-  assert.equal(s.book.getSheetByName('تعبئة').get(6, 16), true);
+  const s = raw('تجربة'), before = s.book.list.length;
+  assert.deepEqual(changed(s, () => { s.box.setupSheet_(); s.box.setupSheet_(); }), []);
+  assert.deepEqual(s.book.list.slice(before).map((t) => t.name), ['_app_users', '_app_log']);
 });
-test('setup puts bag ticks back if the formula does not work', () => {
-  const s = raw('تجربة');
-  s.book.breakBags = true;
-  assert.throws(() => s.box.setupSheet_(), /كما كان/);
-  assert.equal(s.book.getSheetByName('تعبئة').get(6, 16), true);
-  assert.equal(s.book.getSheetByName('_app_bags'), null);
-});
-test('states and bags follow the sheet rules', () => {
+test('nothing is saved before setup, or on the original sheet', () => {
+  assert.equal(one(raw('تجربة'), newFamily()).code, 'NOT_READY');
   const s = newServer();
-  assert.deepEqual([1001, 1002, 1003, 1004, 1005, 1006].map((i) => [get(s, i).state, get(s, i).bags]),
-    [['visit', 2], ['visit', 1], ['none', 2], ['seasonal', 1].map((x, i) => (i ? x : 'none')), ['notEligible', 0], ['unrated', 0]]);
+  s.book.getName = () => 'المعادي 2027';
+  assert.deepEqual(changed(s, () => assert.equal(one(s, newFamily()).code, 'NOT_READY')), []);
 });
 test('strangers and disabled links are refused', () => {
-  const s = newServer(), key = s.box.addUser_('منى');
+  const s = newServer(), key = s.box.addUser_('شخص 1');
   s.state.email = '';
   assert.throws(() => s.call('apiSync', '', ''), /DENIED/);
-  assert.throws(() => s.call('apiApply', 'wrong', 'x', [{}], ''), /DENIED/);
+  assert.throws(() => s.call('apiApply', 'wrong', 'x', {}, ''), /DENIED/);
   assert.ok(s.call('apiSync', key, '').families.length);
   assert.ok(!JSON.stringify(s.book.getSheetByName('_app_users').cells).includes(key));
   assert.match(s.box.doGet({ parameter: {} }).html, /لا يعمل/);
@@ -40,100 +47,277 @@ test('strangers and disabled links are refused', () => {
   Object.keys(s.cache).filter((k) => k.startsWith('user:')).forEach((k) => delete s.cache[k]);
   assert.throws(() => s.call('apiSync', key, ''), /DENIED/);
 });
-test('add: next code, no formula injection, full IDs never sent back', () => {
-  const s = newServer(), r = one(s, newFamily({ listName: '=HYPERLINK("x")', fatherId: '29001010000001', phone: '01000000000' }));
-  assert.equal(r.id, 1007);
-  const f = get(s, 1007);
-  assert.equal(f.listName, '=HYPERLINK("x")');
-  assert.equal(f.phone, '01000000000');
-  assert.ok(f.hasFatherId && !JSON.stringify(f).includes('29001010000001'));
-  assert.equal(f.state, 'visit');
+test('the page can call only what it should', () => {
+  const open = Object.keys(newServer().box).filter((k) => !k.endsWith('_') && typeof newServer().box[k] === 'function');
+  assert.deepEqual(open.sort(), ['apiApply', 'apiSync', 'doGet', 'menuAddUser', 'menuAppUrl', 'menuSetup', 'onEdit', 'onOpen']);
 });
-test('add: duplicate ID is caught across father and mother, and can be forced', () => {
+
+test('add: every field lands in its own column and the formula columns stay', () => {
+  const s = newServer();
+  const full = {
+    date: '2026-12-25', village: 'قرية', area: AREA_NAMES[1], guide: 'دليل', listName: 'أسرة', income: -250, marital: 'أرملة', father: 'أب', fatherId: '29001010000001',
+    mother: 'أم', motherId: '29001010000002', phone: '01000000000', size: 5, type: 'عام', cls: 'B', items: items({ 0: 2, 16: 1 }), damaged: list(6, { 5: 1 }),
+    bride: 'عروسة', brideId: '30001010000003', groom: 'عريس', brideStatus: 'مخطوبة', engagement: '2026-11-01', wedding: '1/2/2027', notes: '10/11 سطر\nسطر',
+    services: services(0, 7), projectType: 'ماكينة', projectGrade: 'B'
+  };
+  const cells = changed(s, () => assert.equal(one(s, newFamily(full)).id, 1007)); // the leftover visit type does not take a code
+  assert.ok(cells.every((c) => c.startsWith('10:')));
+  const want = { D: 'قرية', E: AREA_NAMES[1], F: 'دليل', G: 'أسرة', H: -250, I: 'أرملة', J: 'أب', K: 29001010000001, L: 'أم', M: 29001010000002, N: 1000000000, O: 5,
+    P: 'عروسة', Q: 30001010000003, R: 'عريس', S: 'مخطوبة', U: '1/2/2027', V: 2, W: '', AL: 1, AM: '', AR: 1, AS: 'عام', AT: false, AU: true, AX: false,
+    AY: 0, AZ: '10/11 سطر\nسطر', BA: false, BB: true, BC: false, BI: true, BJ: 'ماكينة', BK: 'B', A: 7, B: 'MA1007' };
+  Object.entries(want).forEach(([k, v]) => assert.equal(cell(s, 1007, k), v, k));
+  assert.deepEqual(['C', 'T'].map((k) => formatDay(cell(s, 1007, k), 'Africa/Cairo')), ['2026-12-25', '2026-11-01']);
+  const f = get(s, 1007), hidden = { fatherId: f.fatherId, motherId: f.motherId, brideId: f.brideId };
+  assert.ok(Object.values(hidden).every((t) => /^id-[0-9a-f]{12}$/.test(t)) && new Set(Object.values(hidden)).size === 3);
+  assert.deepEqual(f, { id: 1007, ...full, ...hidden, who: f.who });
+  assert.deepEqual(s.book.getSheetByName('_app_log').cells[1].slice(1, 4), ['المالك', 'أسرة جديدة', 'MA1007']);
+});
+test('add: typed text never becomes a formula, a date or a number', () => {
+  const s = newServer(), odd = { listName: '=HYPERLINK("x")', father: '1/2', mother: '010', guide: "'اسم", village: '+5', notes: 'true' };
+  const f = get(s, one(s, newFamily(odd)).id);
+  Object.entries(odd).forEach(([k, v]) => assert.equal(f[k], v));
+});
+test('add: a row that already holds something is never overwritten', () => {
+  const s = newServer();
+  sheet(s)[20][col('AZ') - 1] = 'ملاحظة وحيدة';
+  assert.equal(one(s, newFamily()).id, 1000 + 21 - 3 + 1);
+});
+test('add: duplicate ID is caught across father, mother and bride, and can be forced', () => {
   const s = newServer(), id = '29001010000001';
   one(s, newFamily({ fatherId: id }));
-  const again = one(s, newFamily({ motherId: id }));
-  assert.deepEqual([again.code, again.more.ids], ['DUPLICATE', [1007]]);
+  assert.equal(one(s, newFamily({ motherId: id })).code, 'DUPLICATE');
+  assert.match(one(s, newFamily({ brideId: id })).message, /MA1007/);
   assert.equal(one(s, { ...newFamily({ motherId: id }), force: true }).id, 1008);
+  assert.equal(one(s, newFamily({ fatherId: '29001010000009', motherId: '29001010000009' })).code, 'INVALID');
+  assert.equal(edit(s, 1007, { motherId: id }, { motherId: '' }, { force: true }).code, 'INVALID');
+  assert.deepEqual(one(s, newFamily({ motherId: id })).more.ids, [1007, 1008]);
 });
-test('add: bad values are refused', () => {
+test('add: bad values are refused and nothing is written', () => {
   const s = newServer();
-  [{ phone: '123' }, { fatherId: '12' }, { area: 'غير موجودة' }, { size: 0 }, { cls: 'seasonYes' }, { items: [1] }, { items: items({ 0: -1 }) }, { listName: ' ' }]
-    .forEach((bad) => assert.equal(one(s, newFamily(bad)).code, 'INVALID', JSON.stringify(bad)));
-  assert.equal(s.call('apiSync', '', '').families.length, 6);
+  const bad = [{ area: 'غير موجودة' }, { cls: 'seasonYes' }, { type: '' }, { items: [1] }, { items: items({ 0: -1 }) }, { items: items({ 0: '=1' }) },
+    { services: list(8, { 1: 1 }, false) }, { listName: ' ' }, { date: '2026-02-31' }, { date: '25/12/2026' }, { marital: 'x' }, { brideStatus: 'x' },
+    { projectGrade: 'C' }, { projectGrade: 'A' }, { projectType: 'ماكينة' }, { notes: 'س'.repeat(2001) }]; // simple fields: bad-values.js
+  assert.deepEqual(changed(s, () => bad.forEach((b) => assert.equal(one(s, newFamily(b)).code, 'INVALID', JSON.stringify(b)))), []);
 });
-test('edits: different fields both survive, same field is not overwritten', () => {
+test('add: full sheet is reported', () => {
+  const s = newServer();
+  sheet(s)[1002][col('G') - 1] = 'آخر أسرة';
+  assert.equal(one(s, newFamily()).code, 'FULL');
+});
+
+test('edit: only the changed cells are written, even in a family full of odd values', () => {
+  const s = newServer(), f = get(s, 1005);
+  assert.deepEqual([f.area, f.income, f.marital, f.phone, f.size, f.engagement, f.wedding, f.items[2], f.projectGrade],
+    ['منطقة قديمة', 'لا يعرف', 'منفصلة', 'بدون', '5 أو 6', '2026', '20/3/2026', 'واحدة', 'ج']);
+  assert.deepEqual(changed(s, () => assert.ok(edit(s, 1005, { guide: 'دليل' }).ok)), ['8:6']);
+  assert.deepEqual(changed(s, () => assert.ok(edit(s, 1005, { items: items({ 0: 1, 2: 'واحدة' }) }).ok)), ['8:22']);
+  assert.deepEqual(changed(s, () => assert.ok(edit(s, 1005, { services: services(1) }).ok)), ['8:55']);
+  assert.deepEqual(changed(s, () => assert.ok(edit(s, 1005, { items: items({ 0: 1, 2: 2 }) }).ok)), ['8:24']); // replaced on purpose
+  assert.deepEqual(changed(s, () => assert.ok(edit(s, 1005, { cls: 'A' }).ok)), ['8:46', '8:48']);
+  assert.deepEqual(changed(s, () => assert.ok(edit(s, 1005, { notes: '' }).ok)), ['8:52']);
+});
+test('dates: shown and saved without a day shift, in any sheet time zone', () => {
+  for (const zone of ['Africa/Cairo', 'America/Los_Angeles', 'Asia/Tokyo', 'UTC']) {
+    const s = newServer({ zone });
+    assert.deepEqual([get(s, 1003).date, get(s, 1004).date], ['2025-11-07', 'العينة العشوائية']);
+    for (const day of ['2026-12-25', '2027-04-30', '2027-10-29']) { // the last two are clock-change days in Egypt
+      assert.ok(edit(s, 1003, { date: day }).ok);
+      assert.equal(formatDay(cell(s, 1003, 'C'), zone), day);
+      assert.equal(get(s, 1003).date, day);
+    }
+  }
+});
+test('edit: different fields both survive, same field is not overwritten', () => {
   const s = newServer(), old = get(s, 1001);
-  assert.ok(one(s, { type: 'editFamily', id: 1001, set: { size: 7 }, was: { size: old.size } }).ok);
-  assert.ok(one(s, { type: 'editFamily', id: 1001, set: { guide: 'دليل' }, was: { guide: old.guide } }).ok);
-  const clash = one(s, { type: 'editFamily', id: 1001, set: { size: 9 }, was: { size: old.size } });
+  assert.ok(edit(s, 1001, { size: 7 }).ok);
+  assert.ok(edit(s, 1001, { guide: 'دليل' }, { guide: old.guide }).ok);
+  const clash = edit(s, 1001, { size: 9 }, { size: old.size });
   assert.deepEqual([clash.code, clash.more.now], ['CONFLICT', { size: 7 }]);
   assert.deepEqual([get(s, 1001).size, get(s, 1001).guide], [7, 'دليل']);
 });
-test('a retry with the same id is applied once', () => {
+test('edit: two people can change different items or services, but not the same one', () => {
+  const s = newServer(), was = get(s, 1001);
+  const set = (key, i, v) => edit(s, 1001, { [key]: was[key].map((x, k) => (k === i ? v : x)) }, { [key]: was[key] });
+  assert.ok(set('items', 0, 3).ok && set('items', 4, 1).ok && set('services', 1, true).ok && set('services', 2, true).ok);
+  assert.deepEqual([get(s, 1001).items, get(s, 1001).services], [items({ 0: 3, 1: 2, 4: 1 }), services(1, 2)]);
+  assert.equal(set('items', 0, 1).code, 'CONFLICT');
+});
+test('edit: a national ID changed by someone else meanwhile is not replaced silently', () => {
+  const s = newServer(), set = (last, was) => edit(s, 1001, { fatherId: '2900101000000' + last }, { fatherId: was });
+  assert.ok(set(1, '').ok);
+  const first = get(s, 1001).fatherId, clash = set(2, '');
+  assert.deepEqual([clash.code, clash.more.now], ['CONFLICT', { fatherId: first }]);
+  assert.ok(set(2, first).ok);
+  assert.equal(set(3, first).code, 'CONFLICT'); // both replaced a saved one
+  assert.ok(!JSON.stringify([clash, all(s)]).includes('2900101'));
+});
+test('edit: unknown family and unknown field', () => {
   const s = newServer();
-  s.call('apiApply', '', 'same', [newFamily()], '');
-  const r = s.call('apiApply', '', 'same', [newFamily()], '');
-  assert.equal(r.results[0].id, 1007);
-  assert.equal(s.call('apiSync', '', '').families.length, 7);
+  assert.equal(edit(s, 1900, { size: 3 }, {}).code, 'MISSING');
+  assert.equal(edit(s, 1001, { constructor: 'x' }, {}).code, 'INVALID');
+});
+
+/** Swaps what two rows hold, but not their codes: what sorting C:BK does. */
+const swap = (s, a, b) => {
+  const rows = sheet(s), x = rows[a - 998], y = rows[b - 998];
+  for (let c = 2; c < 63; c++) [x[c], y[c]] = [y[c], x[c]];
+};
+test('rows sorted in the sheet: an edit never lands on another family', () => {
+  const s = newServer(), who = get(s, 1001).who, size = get(s, 1001).size;
+  swap(s, 1001, 1003);
+  let r;
+  assert.deepEqual(changed(s, () => { r = apply(s, { type: 'editFamily', id: 1001, who, set: { size: 9 }, was: { size } }); }), []);
+  assert.deepEqual([r.result.code, r.sync.full], ['MOVED', true]);
+  assert.equal(r.sync.families.find((f) => f.id === 1001).listName, 'أسرة عم حسن');
+  assert.equal(one(s, { type: 'editFamily', id: 1001, set: { size: 9 }, was: { size: 7 } }).code, 'MOVED'); // no mark at all
+});
+test('two families with the same short name are told apart by area', () => {
+  const s = newServer();
+  sheet(s)[4][6] = sheet(s)[5][6] = 'أم محمد'; // 1002 and 1003, different areas
+  const who = get(s, 1002).who;
+  swap(s, 1002, 1003);
+  assert.equal(one(s, { type: 'editFamily', id: 1002, who, set: { guide: 'x' }, was: { guide: '' } }).code, 'MOVED');
+});
+test('one corrected name does not block other edits of the family', () => {
+  const s = newServer(), who = get(s, 1001).who;
+  assert.ok(edit(s, 1001, { father: 'اسم مصحح' }).ok);
+  assert.ok(one(s, { type: 'editFamily', id: 1001, who, set: { size: 9 }, was: { size: 6 } }).ok);
+});
+test('the row is read again just before writing', () => {
+  const s = newServer(), real = s.box.readRow_;
+  s.box.readRow_ = (i) => { s.box.readRow_ = real; sheet(s)[3][9] = 'كتبه شخص في الشيت'; return real(i); };
+  assert.equal(edit(s, 1001, { size: 9 }).code, 'MOVED');
+  assert.equal(cell(s, 1001, 'O'), 6);
+  s.box.readRow_ = (i) => { s.box.readRow_ = real; sheet(s)[9][3] = 'كتبه شخص في الشيت'; return real(i); };
+  assert.equal(one(s, newFamily()).id, 1008); // 1007 was taken a moment ago
+  assert.equal(cell(s, 1007, 'D'), 'كتبه شخص في الشيت');
+});
+test('rows without a valid code are counted, and never edited or used', () => {
+  const s = newServer(), rows = sheet(s);
+  rows[3][0] = ''; rows[4][0] = 0; rows[5][0] = 4; rows[9][0] = 9; // no code, zero, same as 1004, and an empty row same as 1009
+  const r = s.call('apiSync', '', '');
+  assert.deepEqual([r.families.map((f) => f.id), r.meta.noCode], [[1005, 1006], 4]);
+  assert.deepEqual(changed(s, () => [1000, 1001, 1004].forEach((id) => assert.equal(edit(s, id, { size: 3 }, {}).code, 'MISSING'))), []);
+  assert.equal(one(s, newFamily()).id, 1008);
+  rows[3][10] = 29001010000001;
+  assert.match(one(s, newFamily({ fatherId: '29001010000001' })).message, /الصف 4/);
+});
+test('a shorter sheet works until its last row', () => {
+  const s = newServer({ rows: 10 });
+  assert.equal(all(s).length, 6);
+  assert.equal(one(s, newFamily()).id, 1007);
+  assert.equal(one(s, newFamily()).code, 'FULL');
+});
+
+test('a retry with the same id is applied once, even when the cache is lost or down', () => {
+  const s = newServer(), count = () => all(s).length;
+  assert.equal(one(s, newFamily(), 'same').id, 1007);
+  Object.keys(s.cache).forEach((k) => delete s.cache[k]);
+  assert.equal(one(s, newFamily(), 'same').id, 1007);
+  s.state.cacheDown = true;
+  assert.equal(one(s, newFamily(), 'other').id, 1008);
+  assert.equal(one(s, newFamily(), 'other').id, 1008);
+  assert.ok(edit(s, 1008, { size: 3 }).ok);
+  assert.equal(count(), 8);
+});
+test('an error after the write still answers "saved"', () => {
+  const s = newServer(), flush = s.box.SpreadsheetApp.flush;
+  s.box.SpreadsheetApp.flush = () => { s.box.SpreadsheetApp.flush = flush; throw new Error('timeout'); };
+  assert.equal(one(s, newFamily(), 'x').id, 1007);
+  assert.equal(one(s, newFamily(), 'x').id, 1007);
+  assert.equal(all(s).length, 7);
+});
+test('a save cut off in the middle is finished by the retry, not repeated', () => {
+  const cut = (s) => { s.box.finishLog_ = () => { throw new Error('killed'); }; };
+  const a = newServer(), finish = a.box.finishLog_;
+  cut(a);
+  apply(a, newFamily({ notes: 'ملاحظة' }), 'x'); // written, but the log still says "started"
+  a.box.finishLog_ = finish;
+  assert.equal(one(a, newFamily({ notes: 'ملاحظة' }), 'x').id, 1007);
+  assert.equal(all(a).length, 7);
+  // Only the last block (notes) reached the sheet, and the answer was unknown.
+  const b = newServer(), read = b.box.readRow_, tab = b.book.getSheetByName('إدخال'), rules = { ...tab.rules };
+  let reads = 0;
+  b.box.readRow_ = (i) => { if (reads++) throw new Error('killed'); return read(i); };
+  tab.rules.valid = (r, c) => c !== col('G');
+  assert.throws(() => apply(b, newFamily({ notes: 'ملاحظة' }), 'y'), /validation/);
+  b.box.readRow_ = read; Object.assign(tab.rules, rules);
+  assert.equal(one(b, newFamily({ notes: 'ملاحظة' }), 'y').id, 1007);
+  assert.equal(all(b).length, 7);
+});
+test('if the sheet refuses a write, the row gets its old values back', () => {
+  const s = newServer(), rules = s.book.getSheetByName('إدخال').rules, valid = rules.valid;
+  rules.valid = (r, c, v) => c !== col('E') && valid(r, c, v);
+  assert.deepEqual(changed(s, () => assert.equal(one(s, newFamily({ notes: '1/2', services: services(1) })).code, 'ERROR')), []);
+  rules.valid = (r, c, v) => c !== col('F') && valid(r, c, v);
+  assert.deepEqual(changed(s, () => assert.equal(edit(s, 1003, { date: '2026-01-01', notes: 'x', guide: 'x' }).code, 'ERROR')), []);
+  const log = s.book.getSheetByName('_app_log').cells;
+  assert.equal(log[1][5], 'لم يتم');
+});
+test('the log can grow past the size of a new tab', () => {
+  const s = newServer(), log = s.book.getSheetByName('_app_log');
+  for (let i = 1; i < 1000; i++) log.cells[i] = ['x'];
+  assert.ok(edit(s, 1001, { size: 5 }).ok);
+  assert.equal(log.cells.length, 1001);
+});
+test('without a log nothing is written, because a retry could not be recognised', () => {
+  const s = newServer();
+  s.book.getSheetByName('_app_log').rules = { open: false, readable: () => true };
+  assert.deepEqual(changed(s, () => assert.equal(one(s, newFamily()).code, 'ERROR')), []);
+});
+test('a page that opens reads the sheet itself, not the memory', () => {
+  const s = newServer();
+  edit(s, 1001, { size: 7 });
+  sheet(s)[3][14] = 9; // changed without any onEdit, like deleting a row
+  assert.equal(get(s, 1001).size, 9);
+});
+test('a file that cannot be opened gives a clear page', () => {
+  const s = newServer();
+  s.state.noSheet = true;
+  assert.match(s.box.doGet({}).html, /لا يستطيع فتح الشيت/);
+});
+test('link keys are stored as plain hex', () => {
+  const s = newServer();
+  s.box.addUser_('شخص 1');
+  assert.match(s.book.getSheetByName('_app_users').cells[1][1], /^[0-9a-f]{64}$/);
+});
+test('menu: a wrong app link can be corrected', () => {
+  const s = newServer(), said = [];
+  let typed = 'https://script.google.com/macros/s/abc/exec';
+  const ok = {};
+  s.box.SpreadsheetApp.getUi = () => ({
+    ButtonSet: {}, Button: { OK: ok }, alert: (...a) => said.push(a.join(' ')),
+    prompt: () => ({ getResponseText: () => typed, getSelectedButton: () => ok })
+  });
+  s.box.menuAppUrl(); assert.equal(s.props.appUrl, typed);
+  typed = 'https://example.com'; s.box.menuAppUrl(); assert.match(s.props.appUrl, /abc/);
+  typed = 'https://script.google.com/macros/s/new/exec'; s.box.menuAppUrl(); assert.equal(s.props.appUrl, typed);
+  typed = 'شخص 2'; s.box.menuAddUser(); assert.match(said.pop(), /new\/exec\?k=[0-9a-f]{64}/);
 });
 test('sync sends only what changed; a direct sheet edit reloads everything', () => {
   const s = newServer(), a = s.call('apiSync', '', '').stamp;
   assert.deepEqual(s.call('apiSync', '', a), { stamp: a });
-  one(s, { type: 'setBag', id: 1001, month: 3, on: true });
+  edit(s, 1001, { size: 7 });
   const d = s.call('apiSync', '', a);
   assert.deepEqual([d.full, d.families.map((f) => f.id)], [undefined, [1001]]);
-  s.book.getSheetByName('إدخال').cells[3][14] = 9;
-  s.box.onEdit();
+  const typeIn = (name) => s.box.onEdit({ range: { getSheet: () => ({ getName: () => name }) } });
+  typeIn('تعبئة');
+  assert.deepEqual(s.call('apiSync', '', d.stamp), { stamp: d.stamp });
+  sheet(s)[3][14] = 9;
+  typeIn('إدخال');
   const e = s.call('apiSync', '', d.stamp);
   assert.ok(e.full && e.families.find((f) => f.id === 1001).size === 9);
 });
 test('what is remembered after a save equals what is in the sheet', () => {
   const s = newServer();
-  one(s, newFamily({ phone: '01000000000', income: 500 }));
-  visit(s, 1001, items({ 0: 1 }));
-  one(s, { type: 'setOrder', id: 1001, on: true });
-  one(s, { type: 'setBag', id: 1003, month: 2, on: true });
-  const kept = s.call('apiSync', '', '').families;
+  one(s, newFamily({ phone: '01000000000', income: 500, notes: '1/2', engagement: '2026-01-01', wedding: '2027', services: services(3) }));
+  edit(s, 1004, { date: '2026-01-02', cls: '', services: services(1) });
+  const kept = all(s);
   Object.keys(s.cache).filter((k) => k.startsWith('data:')).forEach((k) => delete s.cache[k]);
-  assert.deepEqual(kept, s.call('apiSync', '', '').families);
+  assert.deepEqual(kept, all(s));
 });
 test('busy lock asks the page to retry', () => {
   const s = newServer();
   s.state.lockFree = false;
   assert.deepEqual(apply(s, newFamily()), { busy: true });
-});
-test('bags follow the family even when the bag list is re-sorted', () => {
-  const s = newServer(), tab = s.book.getSheetByName('تعبئة');
-  one(s, { type: 'setBag', id: 1001, month: 1, on: true });
-  tab.cells[4][0] = 'MA1000'; tab.cells[5][0] = 'MA1001'; tab.cells[6][0] = 'MA1002'; tab.cells[7][0] = 'MA1003';
-  assert.deepEqual([5, 6, 7, 8].map((r) => tab.get(r, 16)), [false, true, true, false]);
-  assert.equal(one(s, { type: 'setBag', id: 1005, month: 1, on: true }).code, 'INVALID');
-});
-test('order: only visited families, cancel removes, delivery is archived with prices', () => {
-  const s = newServer();
-  assert.equal(one(s, { type: 'setOrder', id: 1001, on: true }).code, 'INVALID');
-  visit(s, 1001, items({ 0: 2 })); visit(s, 1002, items({ 5: 1 }));
-  assert.ok(apply(s, { type: 'setOrder', id: 1001, on: true }, { type: 'setOrder', id: 1002, on: true }).results.every((r) => r.ok));
-  assert.ok(visit(s, 1002, items({}), 'ملغي').ok);
-  assert.deepEqual([get(s, 1001).state, get(s, 1002).state], ['ordered', 'cancelled']);
-  assert.equal(one(s, { type: 'deliverOrder', date: '2027-02-05', ids: [1001, 1002] }).code, 'CONFLICT');
-  assert.ok(one(s, { type: 'deliverOrder', date: '2027-02-05', ids: [1001] }).ok);
-  assert.deepEqual([get(s, 1001).state, get(s, 1001).visit.convoy, get(s, 1001).inOrder], ['done', '5/فبراير/2027', false]);
-  const saved = s.book.getSheetByName('_app_orders').cells[1];
-  assert.deepEqual([saved[3], saved[5]], ['MA1001', 2002]);
-  assert.deepEqual(s.book.getSheetByName('طلبية').cells[2].slice(0, 3), [5, 'فبراير', 2027]);
-});
-test('order: no delivery while a price is missing', () => {
-  const s = newServer();
-  visit(s, 1001, items({ 0: 2 }));
-  one(s, { type: 'setOrder', id: 1001, on: true });
-  s.book.getSheetByName('الإعادة').cells[304][31] = '#REF!';
-  assert.equal(one(s, { type: 'deliverOrder', date: '2027-02-05', ids: [1001] }).code, 'NO_PRICES');
-  assert.equal(get(s, 1001).state, 'ordered');
-});
-test('two people saving the same visit: the second is told', () => {
-  const s = newServer();
-  visit(s, 1001, items({ 0: 2 }));
-  assert.equal(one(s, { type: 'saveVisit', id: 1001, result: 'ملغي', items: zeros(17), damaged: zeros(6), was: null }).code, 'CONFLICT');
 });

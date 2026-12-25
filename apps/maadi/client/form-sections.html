@@ -1,0 +1,105 @@
+<script>
+/* What each part of the form asks, in the same order as SECTIONS. */
+function input(key, more) { return field(key, FIELD_NAMES[key], FORM.v[key], more); }
+function idInput(key) {
+  // Room for spaces: they are removed while typing.
+  return input(key, 'inputmode="numeric" maxlength="24"' + (FORM.was[key] ? ' placeholder="مسجل. اكتب رقمًا جديدًا لتغييره"' : ''));
+}
+function choice(key) { return select(key, FIELD_NAMES[key], DB.meta.options[key], FORM.v[key]); }
+function pick(key, options) {
+  return chips('pick', FIELD_NAMES[key], options.map(function (o) { return [key + ':' + o[0], o[1]]; }), function (x) {
+    return x === key + ':' + FORM.v[key];
+  });
+}
+
+/* Quantities: the chosen items, and one list to add another. */
+function quantities(key) {
+  var names = DB.meta.names[key], list = FORM.v[key];
+  var isShown = function (i) { return list[i] || FORM.shown[key + i]; };
+  var rest = names.map(function (n, i) { return isShown(i) ? '' : '<option value="' + i + '">' + n + '</option>'; }).join('');
+  return '<h2>' + FIELD_NAMES[key] + '</h2>' + names.map(function (n, i) {
+    if (!isShown(i)) return '';
+    if (typeof list[i] === 'string') return oddQuantity(key, i, n);
+    return stepper(n, '<output>' + list[i] + '</output>', 'quantity', key + ':' + i + ':');
+  }).join('') + (rest ? '<select class="add" id="add-' + key + '" data-add="' + key + '" aria-label="إضافة إلى ' + FIELD_NAMES[key] + '">' +
+    '<option value="">+ ' + (key === 'items' ? 'إضافة صنف' : 'إضافة جهاز تالف') + '</option>' + rest + '</select>' : '');
+}
+/* The sheet holds a word instead of a number. It stays until the person chooses to replace it. */
+function oddQuantity(key, i, name) {
+  return '<div class="step"><span>' + name + '<small>المكتوب في الشيت: ' + bdi(FORM.v[key][i]) + '</small></span>' +
+    button('small', 'replaceOdd', key + ':' + i, 'اكتب عددًا بدلًا منه') + '</div>';
+}
+
+/* A gentle hint in step 1. It never blocks. */
+function alikeHint() {
+  var found = FORM.step === 1 ? alikeFamilies() : [];
+  return !found.length ? '' : '<div class="note"><b>قد تكون مسجلة من قبل:</b>' + found.slice(0, 3).map(function (f) {
+    return button('cta alt', 'openFamily', f.id, bdi(familyName(f)) + '، MA' + f.id);
+  }).join('') + '</div>';
+}
+function brideFields() {
+  // The question only makes sense while nothing is saved. After that the fields are simply there.
+  var ask = chips('setBride', 'في عروسة؟', [['', 'لا'], ['1', 'نعم']], function (x) { return !!x === FORM.bride; });
+  return (hasBride(FORM.was) ? '<h2>العروسة</h2>' : ask) + (!FORM.bride ? '' :
+    input('bride') + idInput('brideId') + input('groom') + choice('brideStatus') +
+    dateField('engagement', FIELD_NAMES.engagement, FORM.v.engagement) +
+    input('wedding', 'placeholder="تاريخ أو كلام، مثل: بعد العيد" maxlength="300"'));
+}
+function serviceFields(v) {
+  var options = DB.meta.names.services.map(function (n, i) { return [i, n]; });
+  return chips('service', FIELD_NAMES.services, options, function (i) { return v.services[i]; }) +
+    (v.services[projectIndex()] ? input('projectType') + choice('projectGrade') : '');
+}
+
+var FORM_SECTIONS = [
+  function () {
+    return input('listName', 'maxlength="300" placeholder="مثال: أسرة أم كريم"') + input('father') + idInput('fatherId') +
+      input('mother') + idInput('motherId') + input('phone', 'inputmode="tel" maxlength="24"') + '<div id="alike">' + alikeHint() + '</div>';
+  },
+  function (v) {
+    var size = '<input id="size" data-f="size" value="' + esc(v.size) + '" inputmode="numeric" maxlength="12" autocomplete="off" ' +
+      'enterkeyhint="next" aria-label="' + FIELD_NAMES.size + '">';
+    return choice('area') + input('village') + input('guide') + '<div class="gap">' + stepper(FIELD_NAMES.size, size, 'size', '') + '</div>' +
+      choice('marital') + '<div class="pair"><div>' + input('income', 'inputmode="decimal" maxlength="12" dir="auto"') + '</div>' +
+      button('small', 'minus', '', 'بالسالب', 'aria-pressed="' + (parseFloat(v.income) < 0) + '"') + '</div>';
+  },
+  function (v) {
+    var classes = v.type === SEASONAL ? ['seasonYes', 'seasonNo', ''] : ['A', 'B', 'high', ''];
+    return (FORM.filled ? '<p class="note">التاريخ أو النوع لم يكن مكتوبًا، فملأناه لك. راجعه قبل الحفظ.</p>' : '') +
+      dateField('date', FIELD_NAMES.date, v.date) + pick('type', [[GENERAL, GENERAL], [SEASONAL, SEASONAL]]) +
+      pick('cls', classes.map(function (c) { return [c, CLASS_NAMES[c]]; })) + quantities('items') + quantities('damaged');
+  },
+  function (v) {
+    var parts = SECTIONS.slice(0, 3).map(function (s) { return details(v, s.keys, 'phone'); }).join('');
+    var review = FORM.id ? '' : '<div class="note">' + parts + '</div>';
+    if (!FORM.more) return review + button('cta alt', 'showMore', '', 'إضافي: عروسة، خدمات، ملاحظات');
+    return review + brideFields() + serviceFields(v) + '<label for="notes">' + FIELD_NAMES.notes + '</label>' +
+      '<textarea id="notes" data-f="notes" rows="3" maxlength="2000">' + esc(v.notes) + '</textarea>';
+  }
+];
+
+ACTIONS.showMore = function () { FORM.more = true; draw(); };
+function setQuantity(key, i, n) {
+  FORM.shown[key + i] = true; // stays in view even at 0
+  FORM.v[key][i] = Math.min(20, Math.max(0, n));
+  draw();
+}
+ACTIONS.quantity = function (x) { var p = x.split(':'); setQuantity(p[0], p[1], FORM.v[p[0]][p[1]] + Number(p[2])); };
+ACTIONS.replaceOdd = function (x) { var p = x.split(':'); setQuantity(p[0], p[1], 1); };
+ACTIONS.size = function (x) { FORM.v.size = String(Math.min(30, Math.max(1, (Number(FORM.v.size) || 0) + Number(x)))); draw(); };
+/* Many incomes are negative, and some phone keypads have no minus key. */
+ACTIONS.minus = function () {
+  var s = String(FORM.v.income);
+  FORM.v.income = s[0] === '-' ? s.slice(1) : '-' + s;
+  draw();
+  $('income').focus();
+};
+ACTIONS.pick = function (x) {
+  var at = x.indexOf(':'), key = x.slice(0, at), value = x.slice(at + 1);
+  if (key === 'type' && value !== FORM.v.type) FORM.v.cls = ''; // each type has its own classes
+  FORM.v[key] = value;
+  draw();
+};
+ACTIONS.setBride = function (x) { FORM.bride = !!x; draw(); };
+ACTIONS.service = function (i) { FORM.v.services[i] = !FORM.v.services[i]; draw(); };
+</script>

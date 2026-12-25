@@ -1,67 +1,74 @@
 <script>
 /* Small building blocks shared by all screens. */
 var $ = function (id) { return document.getElementById(id); };
-function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
-function sum(list) { return list.reduce(function (a, b) { return a + b; }, 0); }
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; });
+}
+/* Keeps numbers and Latin letters readable inside Arabic text. */
+function bdi(s) { return '<bdi>' + esc(s) + '</bdi>'; }
 function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
 function copy(v) { return JSON.parse(JSON.stringify(v)); }
-function money(n) { return n.toLocaleString('en') + ' جنيه'; }
-function famCount(n) {
-  return n === 0 ? 'لا توجد أسر' : n === 1 ? 'أسرة واحدة' : n === 2 ? 'أسرتان' : n % 100 >= 3 && n % 100 <= 10 ? n + ' أسر' : n + ' أسرة';
+function digits(s) {
+  return s.replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); })
+    .replace(/[۰-۹]/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d); });
 }
-function people(n) { return n === 1 ? 'فرد واحد' : n === 2 ? 'فردان' : n >= 3 && n <= 10 ? n + ' أفراد' : n + ' فردًا'; }
-function bagText(n) { return n === 2 ? 'شنطتين' : n === 1 ? 'شنطة واحدة' : 'لا يوجد'; }
-function itemText(list, names) {
-  return list.map(function (n, i) { return n ? names[i] + (n > 1 ? ' × ' + n : '') : ''; }).filter(Boolean).join('، ') || 'لا يوجد';
+function people(n) {
+  if (typeof n !== 'number') return n;
+  return n === 1 ? 'فرد واحد' : n === 2 ? 'فردان' : n >= 3 && n <= 10 ? n + ' أفراد' : n + ' فردًا';
 }
-function famName(f) { return f.listName || f.father || f.mother || 'MA' + f.id; }
-
-var LABEL = {
-  state: { none: 'بدون أجهزة', unrated: 'لم تُقيّم', notEligible: 'غير مستحقة', visit: 'محتاجة زيارة', later: 'زيارة مؤجلة', ready: 'جاهزة للطلبية',
-    ordered: 'في الطلبية', done: 'استلمت الأجهزة', cancelled: 'ملغية', seasonal: 'موسمية' },
-  cls: { A: 'A (0-750)', B: 'B (750-1500)', high: 'دخل مرتفع', seasonYes: 'مستحق', seasonNo: 'غير مستحق' }
-};
 
 /* data-a = action name, data-x = its value. main.html sends every click to ACTIONS. */
-function button(cls, action, value, text, more) {
-  return '<button class="' + cls + '" data-a="' + action + '" data-x="' + esc(value) + '" ' + (more || '') + '>' + text + '</button>';
+function button(cls, action, value, html, more) {
+  return '<button type="button" class="' + cls + '" data-a="' + action + '" data-x="' + esc(value) + '" ' +
+    (more || '') + '>' + html + '</button>';
 }
-function chips(action, options, current) {
-  return '<div class="chips">' + options.map(function (o) {
-    return button('', action, o[0], esc(o[1]), 'aria-pressed="' + (o[0] === current) + '"');
-  }).join('') + '</div>';
+/* options = [[value, text]]. "isOn" says which are pressed. */
+function chips(action, label, options, isOn) {
+  return '<div class="q" aria-hidden="true">' + label + '</div><div class="chips" role="group" aria-label="' + label + '">' +
+    options.map(function (o) {
+      return button('', action, o[0], bdi(o[1]), 'aria-pressed="' + !!isOn(o[0]) + '"');
+    }).join('') + '</div>';
 }
-function select(id, options, current, empty) {
+/* A value in the sheet that is not in the list stays selected, so saving never changes it. */
+function select(id, label, options, current) {
   if (current && options.indexOf(current) < 0) options = options.concat(current);
-  return '<select id="' + id + '" data-f="' + id + '"><option value="">' + (empty || 'اختر') + '</option>' + options.map(function (o) {
-    return '<option value="' + esc(o) + '"' + (o === current ? ' selected' : '') + '>' + esc(o.trim()) + '</option>';
-  }).join('') + '</select>';
+  return '<label for="' + id + '">' + label + '</label><select id="' + id + '" data-f="' + id + '"><option value="">اختر</option>' +
+    options.map(function (o) {
+      return '<option value="' + esc(o) + '"' + (o === current ? ' selected' : '') + '>' + esc(o.trim()) + '</option>';
+    }).join('') + '</select>';
 }
 function field(id, label, value, more) {
-  return '<label for="' + id + '">' + label + '</label><input class="t" id="' + id + '" data-f="' + id + '" value="' + esc(value) + '" autocomplete="off" ' + (more || '') + '>';
+  return '<label for="' + id + '">' + label + '</label><input id="' + id + '" data-f="' + id + '" value="' + esc(value) + '" ' +
+    'autocomplete="off" enterkeyhint="next" ' + (more || 'maxlength="300"') + '>';
+}
+/* Old cells may hold words or a bare year instead of a date. Show them, and change them only if a date is picked. */
+function dateField(id, label, value) {
+  var isDay = /^\d{4}-\d\d-\d\d$/.test(value);
+  return '<label for="' + id + '">' + label + '</label><input type="date" id="' + id + '" data-f="' + id + '" ' +
+    'value="' + (isDay ? value : '') + '">' +
+    (value && !isDay ? '<small>المسجل الآن: ' + bdi(value) + '</small>' : '');
+}
+/* middle = what stands between the two buttons. */
+function stepper(label, middle, action, prefix) {
+  return '<div class="step"><span>' + label + '</span><div>' + button('', action, prefix + '-1', '−', 'aria-label="أقل ' + label + '"') +
+    middle + button('', action, prefix + '1', '+', 'aria-label="أكثر ' + label + '"') + '</div></div>';
 }
 
-/* Quantity list. Shows only what is in use until the person asks for the rest. */
-function steppers(group, names, list, showAll) {
-  var hidden = 0;
-  var rows = names.map(function (n, i) {
-    if (!list[i] && !showAll) { hidden++; return ''; }
-    return '<div class="step"><span>' + n + '</span><div>' + button('', 'qty', group + ':' + i + ':-1', '−', 'aria-label="أقل ' + n + '"') +
-      '<output>' + list[i] + '</output>' + button('', 'qty', group + ':' + i + ':1', '+', 'aria-label="أكثر ' + n + '"') + '</div></div>';
-  }).join('');
-  return rows + (hidden ? button('cta alt', 'showAll', group, 'إضافة صنف') : '');
-}
-function familyRow(f, action, note) {
-  return button('row', action, f.id, '<span><b>' + esc(famName(f)) + '</b><small>MA' + f.id + '، ' + (note || esc(f.area || 'بدون منطقة') + '، ' + people(f.size)) +
-    '</small></span><span class="tag">' + LABEL.state[f.state] + '</span>');
+/* Runs something that redraws the page, then puts the keyboard focus back where it was. */
+function keepFocus(redraw) {
+  var el = document.activeElement, id = el && el.id, a = el && el.dataset.a, x = el && el.dataset.x;
+  redraw();
+  if (!el || document.contains(el)) return;
+  var twins = [].slice.call(document.querySelectorAll('[data-a="' + a + '"]'));
+  var again = id ? $(id) : twins.filter(function (b) { return b.dataset.x === x; })[0];
+  if (again) again.focus({ preventScroll: true });
 }
 
 var toastTimer;
-function toast(text, undo) {
+function toast(text) {
   clearTimeout(toastTimer);
-  ACTIONS.undo = function () { $('toast').hidden = true; undo(); };
-  $('toast').innerHTML = '<span>' + esc(text) + '</span>' + (undo ? '<button data-a="undo">تراجع</button>' : '');
+  $('toast').textContent = text;
   $('toast').hidden = false;
-  toastTimer = setTimeout(function () { $('toast').hidden = true; }, 7000);
+  toastTimer = setTimeout(function () { $('toast').hidden = true; }, 6000);
 }
 </script>

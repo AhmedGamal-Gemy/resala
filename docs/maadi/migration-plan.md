@@ -10,6 +10,8 @@
 | 6 | Dashboard and other services | Counts match تقرير |
 | 7 | Import, freeze the old sheet, switch on one day | Checks below pass |
 
+Release 1 does step 3 first, at the owner's request, inside a copy of the sheet. It writes to the tab إدخال directly, so nothing is imported yet.
+
 Do not run two-way sync between the old sheet and the app.
 
 ## Import checks

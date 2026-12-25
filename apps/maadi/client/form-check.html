@@ -1,0 +1,63 @@
+<script>
+/* Checks before sending. The server checks again with the same limits (Fields.gs); tests/bad-values.js holds both to one list. */
+
+/* Phones and IDs are pasted in many shapes: Arabic digits, spaces, dashes, +20. */
+function tidyValue(key, value) {
+  if (['phone', 'income', 'size'].concat(ID_KEYS).indexOf(key) < 0) return value;
+  value = digits(value).trim();
+  if (key === 'income' || key === 'size' || !/\d/.test(value)) return value;
+  value = value.replace(/[\s().\-\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
+  return key === 'phone' ? value.replace(/^(\+|00)200?/, '0').replace(/^1\d{9}$/, '0$&') : value;
+}
+/* Returns a message, or '' when the value is fine. */
+function valueProblem(key, value) {
+  var text = String(value).trim(), n = Number(text);
+  if (ID_KEYS.indexOf(key) >= 0 && text && !(/^\d{14}$/.test(text) && n >= 2e13 && n <= 3.2e13)) {
+    return 'الرقم القومي يجب أن يكون 14 رقمًا صحيحًا.';
+  }
+  if (key === 'phone' && text && !/^01[0-5]\d{8}$/.test(text)) return 'التليفون يجب أن يكون 11 رقمًا ويبدأ بـ 01.';
+  if (key === 'area' && !text) return 'اختر المنطقة.';
+  if (key === 'size' && !(n % 1 === 0 && n >= 1 && n <= 30)) return 'اكتب عدد الأفراد، من 1 إلى 30.';
+  if (key === 'income' && !isFinite(n)) return 'الدخل يجب أن يكون رقمًا.';
+  return '';
+}
+
+/* What will be saved for a field. Bride and project answers stay in the form, but count only while their question is on. */
+function formValue(k) {
+  var project = projectIndex();
+  if (BRIDE_KEYS.indexOf(k) >= 0 && !FORM.bride) return '';
+  if ((k === 'projectType' || k === 'projectGrade') && !FORM.v.services[project]) return FORM.was.services[project] ? '' : FORM.was[k];
+  var value = FORM.v[k];
+  return (k === 'income' || k === 'size') && value !== '' && !isNaN(Number(value)) ? Number(value) : value;
+}
+/* Only what the person changed. Old odd values in the sheet are left alone. */
+function formChanges() {
+  var changes = {};
+  Object.keys(FIELD_NAMES).forEach(function (k) {
+    var value = formValue(k);
+    if (ID_KEYS.indexOf(k) >= 0 ? value : !same(value, FORM.was[k])) changes[k] = value;
+  });
+  return changes;
+}
+/* The first problem in this step: {key, text}, or null. */
+function formError() {
+  var v = FORM.v, changes = formChanges(), keys = SECTIONS[FORM.step - 1].keys, error = null;
+  if (keys[0] === 'listName' && !(v.listName + v.father + v.mother).trim()) return { key: 'listName', text: 'اكتب اسمًا واحدًا على الأقل.' };
+  keys.forEach(function (k) {
+    var text = !error && (k in changes || !FORM.id) && valueProblem(k, formValue(k));
+    if (text) error = { key: k, text: text };
+  });
+  if (!error && keys[0] === 'listName' && v.fatherId && v.fatherId === v.motherId) error = { key: 'motherId', text: 'هذا هو نفس رقم الأب.' };
+  return error;
+}
+
+/* Families with the same phone or the same name as what is typed now. */
+function alikeFamilies() {
+  var changes = formChanges();
+  return families().filter(function (f) {
+    return f.id !== FORM.id && ((changes.phone && changes.phone === f.phone) || ['listName', 'father', 'mother'].some(function (k) {
+      return changes[k] && simple(changes[k]) && simple(changes[k]) === simple(f[k]);
+    }));
+  });
+}
+</script>

@@ -54,3 +54,7 @@ is actually requested. **No specific app has been started here yet.**
   position, so any replacement must keep that layout.
 - This GitHub repo is public. Keep names, national IDs, phones, exports and
   spreadsheet links out of it.
+- **Release 1 scope (Ahmed, 25 Dec 2026):** family entry only, stored in the
+  tab `إدخال` of a copy of the sheet. Code and install steps are in
+  `apps/maadi/`. Bags, visits and the convoy order were drafted, then removed;
+  commit `f95bbce` has them.

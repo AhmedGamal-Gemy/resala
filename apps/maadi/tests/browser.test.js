@@ -1,60 +1,191 @@
-/** Two people using the app at the same time, in a real browser. Needs Playwright. */
+/** Two people using the app at the same time, in a real browser. Needs Playwright. SHOTS=<dir> saves screenshots, DARK=1 uses dark colours. */
 const test = require('node:test'), assert = require('node:assert');
 const { chromium } = require('playwright');
-const start = require('./dev-server');
+const start = require('./dev-server'), { newServer } = require('./fixture');
 
-test('two phones, one sheet', async () => {
-  const site = await start(0), browser = await chromium.launch(), errors = [];
-  const open = async () => {
-    const p = await browser.newPage({ viewport: { width: 375, height: 780 } });
+const tap = (p, name) => p.getByRole('button', { name }).first().click();
+const see = (p, text) => p.getByText(text).first().waitFor({ timeout: 9000 });
+const editPart = (p, part) => tap(p, 'تعديل ' + part);
+const openFamily = (p, name) => p.locator('.row', { hasText: name }).click();
+const title = (p) => p.locator('h1').innerText();
+const cells = (app, code) => app.book.getSheetByName('إدخال').cells[code - 998];
+
+/** Starts the app and two phones, runs the steps, and fails on any script error or sideways scroll. */
+async function withPhones(app, steps, query = '') {
+  const site = await start(0, app), browser = await chromium.launch(), errors = [], phones = [];
+  for (let i = 0; i < 2; i++) {
+    const p = await browser.newPage({ viewport: { width: 375, height: 780 }, colorScheme: process.env.DARK ? 'dark' : 'light' });
     p.on('pageerror', (e) => errors.push(e.message));
-    await p.goto(site.url);
-    await p.getByText('ماذا تريد أن تعمل؟').waitFor();
-    return p;
+    p.setDefaultTimeout(9000);
+    await p.goto(site.url + query);
+    await p.locator('.row').first().waitFor();
+    phones.push(p);
+  }
+  const shot = async (p, name) => {
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 375), 'sideways scroll: ' + name);
+    if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true });
   };
-  const tap = (p, name) => p.getByRole('button', { name }).first().click();
-  const see = (p, text) => p.getByText(text).first().waitFor({ timeout: 9000 });
-  const shot = (p, n) => process.env.SHOTS && p.screenshot({ path: `${process.env.SHOTS}/${n}.png` });
   try {
-    const a = await open(), b = await open();
-    await shot(a, 1);
-
-    // Add a family on phone A; phone B sees it without refreshing.
-    await tap(a, 'أسرة جديدة'); await tap(a, 'التالي'); await see(a, 'اكتب اسمًا واحدًا على الأقل');
-    await a.fill('#listName', 'أسرة <b>تجربة'); await a.fill('#phone', '٠١٠٠٠٠٠٠٠٠٠'); await shot(a, 2); await tap(a, 'التالي');
-    await a.selectOption('#area', 'منطقة المسجد'); await tap(a, 'أكثر'); await tap(a, 'أكثر'); await shot(a, 3); await tap(a, 'التالي');
-    await tap(a, 'A (0-750)'); await tap(a, 'إضافة صنف'); await tap(a, 'أكثر سرير 120'); await shot(a, 4); await tap(a, 'التالي'); await shot(a, 5);
-    await tap(a, 'حفظ'); await see(a, 'تم حفظ الأسرة بكود MA1007'); await shot(a, 6);
-    await see(b, 'أسرة <b>تجربة');
-
-    // Bags: both mark different families; an open form is never disturbed.
-    await tap(a, 'رجوع'); await tap(a, 'توزيع الشنط'); await tap(b, 'توزيع الشنط');
-    await tap(a, 'تسليم أسرة أم كريم'); await tap(b, 'تسليم أسرة عم حسن');
-    await a.getByRole('button', { name: 'استلمت أسرة عم حسن' }).waitFor({ timeout: 9000 });
-    await b.getByRole('button', { name: 'استلمت أسرة أم كريم' }).waitFor({ timeout: 9000 });
-    await shot(a, 7);
-
-    // Connection drops during a save: it is kept and sent later, once.
-    let down = true;
-    await a.route('**/call', (r) => (down ? r.abort() : r.continue()));
-    await tap(a, 'تسليم أسرة أم ياسين'); await see(a, 'لا يوجد اتصال'); down = false;
-    await a.waitForFunction(() => DB.pending.length === 0 && document.getElementById('net').textContent === 'محفوظ', null, { timeout: 15000 });
-    await b.getByRole('button', { name: 'استلمت أسرة أم ياسين' }).waitFor({ timeout: 9000 });
-
-    // Same field edited by both: the second person chooses.
-    for (const p of [a, b]) { await tap(p, 'رجوع'); await p.getByRole('button', { name: /أسرة أم سلمى/ }).click(); await tap(p, 'تعديل البيانات'); }
-    await a.fill('#father', 'اسم أول'); await b.fill('#father', 'اسم ثان');
-    for (const p of [a, b]) { for (let i = 0; i < 3; i++) await tap(p, 'التالي'); await tap(p, 'حفظ'); if (p === a) await see(a, 'تم حفظ التعديل'); }
-    await see(b, 'احتفظ بتعديلي'); await shot(b, 8); await tap(b, 'احتفظ بتعديلي'); await see(b, 'تم حفظ التعديل');
-    await see(a, 'اسم ثان');
-
-    // Visit, order, delivery.
-    await tap(a, 'تسجيل الزيارة'); await shot(a, 9); await tap(a, 'تمت الزيارة'); await see(a, 'جاهزة للطلبية');
-    await tap(a, 'رجوع'); await tap(a, 'طلبية القافلة'); await tap(a, 'إضافة أسرة أم سلمى'); await shot(a, 10);
-    await tap(a, 'تم تسليم الطلبية'); await tap(a, 'تأكيد التسليم'); await see(a, 'تم تسجيل تسليم الطلبية');
-    await see(b, 'استلمت الأجهزة');
-    await a.fill('#q', 'سلمي'); await a.fill('#q', 'سلمى'); assert.equal(await a.locator('#found .row').count(), 1);
-    assert.equal(await a.evaluate(() => document.documentElement.scrollWidth), 375);
+    await steps(phones[0], phones[1], shot, site.app);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); site.close(); }
+}
+const phones = (name, steps) => test(name, () => withPhones(undefined, steps));
+
+phones('add a family on one phone, see it on the other', async (a, b, shot, app) => {
+  await shot(a, '01-home');
+  assert.equal(await a.locator('#net').isVisible(), false); // quiet when all is well
+  await tap(a, 'أسرة جديدة');
+  assert.equal(await a.evaluate(() => document.activeElement.tagName), 'H1');
+  await tap(a, 'التالي'); await see(a, 'اكتب اسمًا واحدًا على الأقل');
+  assert.equal(await a.evaluate(() => document.activeElement.id), 'listName');
+  await a.fill('#listName', 'أسرة <b>تجربة'); assert.equal(await a.locator('.err').count(), 0);
+  await a.press('#listName', 'Enter'); assert.equal(await a.evaluate(() => document.activeElement.id), 'father');
+  await a.fill('#phone', '+٢٠ ١٠٠ ٠٠٠-٠٠٠٠'); await a.fill('#motherId', '123'); await tap(a, 'التالي');
+  assert.equal(await a.getAttribute('#motherId', 'aria-invalid'), 'true'); await shot(a, '02-step1-error');
+  await a.fill('#motherId', '290 0101 0000001'); await a.fill('#fatherId', '29001010000001'); await tap(a, 'التالي'); await see(a, 'نفس رقم الأب');
+  await a.fill('#fatherId', ''); await tap(a, 'التالي');
+  await tap(a, 'التالي'); await see(a, 'اختر المنطقة'); await a.selectOption('#area', { label: 'منطقة المسجد' });
+  await tap(a, 'التالي'); await see(a, 'اكتب عدد الأفراد'); await shot(a, '03-step2-error');
+  await a.fill('#size', '٥'); await tap(a, 'أكثر عدد الأفراد'); assert.equal(await a.inputValue('#size'), '6');
+  await a.fill('#income', '٢٥٠'); await tap(a, 'بالسالب'); await tap(a, 'التالي');
+  await a.fill('#date', '2026-12-18'); await tap(a, 'A (0-750)');
+  await a.selectOption('#add-items', { label: 'سرير 120' }); await tap(a, 'أكثر سرير 120');
+  assert.equal(await a.locator('.step').count(), 1); await shot(a, '04-step3'); await tap(a, 'التالي'); await shot(a, '05-review');
+  await a.goBack(); await see(a, 'خطوة 3 من 4'); await tap(a, 'التالي'); // the phone's Back button goes one step back
+  await tap(a, 'حفظ'); await see(a, 'تم حفظ الأسرة بكود MA1007'); await shot(a, '06-family');
+  await see(b, 'أسرة <b>تجربة');
+  const row = cells(app, 1007);
+  assert.deepEqual([row[6], row[7], row[12], row[13], row[14], row[21], row[45]], ['أسرة <b>تجربة', -250, 29001010000001, 1000000000, 6, 2, true]);
+  await a.goBack(); await a.waitForTimeout(100); assert.equal(await a.locator('#foot').count(), 0); // the saved form does not come back
 });
+
+phones('review says when the phone is missing', async (a, b, shot) => {
+  await tap(a, 'أسرة جديدة'); await a.fill('#listName', 'أسرة'); await tap(a, 'التالي');
+  await a.selectOption('#area', { index: 1 }); await a.fill('#size', '3'); await tap(a, 'التالي'); await tap(a, 'التالي');
+  await see(a, 'غير مكتوب'); await shot(a, '07-review-no-phone');
+});
+
+phones('home: search in any order, not-assessed filter, and the list keeps its place', async (a, b, shot, app) => {
+  const count = () => a.locator('.row').count();
+  await a.fill('#q', 'سَلمي  أم'); assert.equal(await count(), 1);
+  await a.fill('#q', 'لا أحد'); assert.equal(await count(), 0); await a.fill('#q', '');
+  await tap(a, 'لم تُقيّم (1)'); assert.equal(await count(), 1); await shot(a, '08-filter'); await tap(a, 'لم تُقيّم (1)'); assert.equal(await count(), 6);
+  await a.setViewportSize({ width: 375, height: 400 });
+  await a.evaluate(() => scrollTo(0, 250)); await openFamily(a, 'أم كريم'); await see(a, 'كود MA1001');
+  await tap(a, 'رجوع'); assert.ok(await a.evaluate(() => scrollY) >= 200);
+  await openFamily(a, 'أم كريم'); await see(a, 'كود MA1001'); await a.goBack(); await a.locator('.row').first().waitFor();
+  assert.ok(await a.evaluate(() => scrollY) >= 200);
+  cells(app, 1002)[0] = ''; await b.reload(); await see(b, 'كودها غير صحيح: 1'); await shot(b, '09-no-code');
+});
+
+test('a personal link still works after moving around and reloading', async () => {
+  const app = newServer(), key = app.box.addUser_('شخص 1');
+  app.state.email = '';
+  await withPhones(app, async (a) => {
+    await openFamily(a, 'أم سلمى'); await see(a, 'كود MA1002');
+    assert.equal(new URL(a.url()).searchParams.get('k'), key);
+    await a.reload(); await a.locator('.row').first().waitFor();
+  }, '?k=' + key);
+});
+
+phones('leaving a changed form asks first', async (a, b, shot) => {
+  await tap(a, 'أسرة جديدة'); await tap(a, 'رجوع'); await a.locator('.row').first().waitFor(); // nothing typed: no question
+  await tap(a, 'أسرة جديدة'); await a.fill('#listName', 'أسرة'); await tap(a, 'رجوع'); await see(a, 'تخرج من غير حفظ؟'); await shot(a, '10-leave');
+  await tap(a, 'أكمل الكتابة'); assert.equal(await a.inputValue('#listName'), 'أسرة');
+  await a.goBack(); await see(a, 'تخرج من غير حفظ؟'); await tap(a, 'أكمل الكتابة'); assert.equal(await a.inputValue('#listName'), 'أسرة');
+  let asked = 0;
+  a.on('dialog', (d) => { asked++; d.dismiss(); });
+  await a.reload({ timeout: 1500 }).catch(() => {}); assert.equal(asked, 1);
+  await a.goBack(); await tap(a, 'اخرج من غير حفظ'); await a.locator('.row').first().waitFor();
+});
+
+phones('bride, services, project and notes', async (a, b, shot, app) => {
+  await openFamily(a, 'أسرة أم سلمى'); await editPart(a, 'إضافي'); await tap(a, 'نعم');
+  await a.fill('#bride', 'عروسة تجربة'); await tap(a, 'لا'); assert.equal(await a.locator('#bride').count(), 0);
+  await tap(a, 'نعم'); assert.equal(await a.inputValue('#bride'), 'عروسة تجربة'); // a wrong tap loses nothing
+  await a.selectOption('#brideStatus', 'مخطوبة'); await a.fill('#engagement', '2026-11-01'); await a.fill('#wedding', 'بعد العيد');
+  await tap(a, 'أسقف'); assert.equal(await a.locator('#projectType').count(), 0);
+  await tap(a, 'مشروع'); await a.fill('#projectType', 'ماكينة خياطة'); await a.selectOption('#projectGrade', 'A');
+  await a.fill('#notes', 'ملاحظة خاصة'); await shot(a, '11-extra');
+  await tap(a, 'حفظ'); await see(a, 'تم حفظ التعديل'); await see(a, 'ملاحظة خاصة'); await shot(a, '12-family-extra');
+  const row = cells(app, 1002);
+  assert.deepEqual([row[15], row[18], row[20], row[51], row[54], row[60], row[61], row[62]],
+    ['عروسة تجربة', 'مخطوبة', 'بعد العيد', 'ملاحظة خاصة', true, true, 'ماكينة خياطة', 'A']);
+  assert.ok(!(await b.locator('body').innerText()).includes('ملاحظة خاصة'));
+});
+
+phones('bride "no" saves no bride', async (a, b, shot, app) => {
+  await openFamily(a, 'أسرة أم سلمى'); await editPart(a, 'إضافي'); await tap(a, 'نعم'); await a.fill('#bride', 'عروسة'); await tap(a, 'لا');
+  await a.fill('#notes', 'x'); await tap(a, 'حفظ'); await see(a, 'تم حفظ التعديل');
+  assert.equal(cells(app, 1002)[15], '');
+});
+
+phones('odd old values are shown, and an unrelated edit leaves them alone', async (a, b, shot, app) => {
+  const row = () => JSON.stringify(cells(app, 1005)), before = row();
+  await openFamily(a, 'أم نور'); await see(a, 'بطانية (واحدة)'); await shot(a, '13-odd');
+  for (const part of ['بيانات الأسرة', 'السكن وعدد الأفراد', 'التقييم والاحتياجات', 'إضافي']) {
+    await editPart(a, part); await shot(a, '14-odd-' + part); await tap(a, 'حفظ'); await a.locator('dl').first().waitFor();
+  }
+  assert.equal(row(), before);
+  await editPart(a, 'السكن وعدد الأفراد'); await a.fill('#village', 'قرية أخرى'); await tap(a, 'حفظ'); await see(a, 'تم حفظ التعديل');
+  assert.equal(row(), before.replace('قرية تجريبية', 'قرية أخرى'));
+  await editPart(a, 'التقييم والاحتياجات'); await tap(a, 'اكتب عددًا بدلًا منه'); await tap(a, 'حفظ'); await see(a, 'تم حفظ التعديل');
+  assert.equal(cells(app, 1005)[23], 1);
+});
+
+phones('assessing an old family fills in an empty date and type, visibly', async (a, b, shot, app) => {
+  await openFamily(a, 'أم آدم'); await tap(a, 'تقييم الأسرة'); await see(a, 'فملأناه لك');
+  assert.match(await a.inputValue('#date'), /^20\d\d-\d\d-\d\d$/); await shot(a, '15-assess');
+  await tap(a, 'B (750-1500)'); await tap(a, 'حفظ'); await see(a, 'تم حفظ التعديل');
+  assert.deepEqual([cells(app, 1006)[44], cells(app, 1006)[46]], ['عام', true]);
+});
+
+phones('possible and certain duplicates', async (a, b, shot, app) => {
+  cells(app, 1003)[10] = 29001010000001; await a.reload(); await a.locator('.row').first().waitFor();
+  await tap(a, 'أسرة جديدة'); await a.fill('#mother', 'ربه  المنزل'); await see(a, 'قد تكون مسجلة من قبل'); await shot(a, '16-alike');
+  await tap(a, 'MA1001'); await see(a, 'تخرج من غير حفظ؟'); await tap(a, 'أكمل الكتابة');
+  await a.fill('#mother', 'اسم جديد'); assert.equal(await a.locator('#alike button').count(), 0);
+  await a.fill('#motherId', '29001010000001'); await tap(a, 'التالي'); await a.selectOption('#area', { index: 1 }); await a.fill('#size', '3');
+  await tap(a, 'التالي'); await tap(a, 'التالي'); await tap(a, 'حفظ'); await see(a, 'مسجل من قبل'); await shot(a, '17-duplicate');
+  assert.equal(await a.getByRole('button', { name: 'حفظ', exact: true }).count(), 0);
+  await tap(a, 'افتح الأسرة MA1003'); await tap(a, 'أكمل الكتابة'); await tap(a, 'حفظ رغم التكرار'); await see(a, 'بكود MA1007');
+});
+
+phones('both change the same field: the second person chooses', async (a, b, shot) => {
+  for (const p of [a, b]) { await openFamily(p, 'أسرة أم سلمى'); await editPart(p, 'بيانات الأسرة'); }
+  await a.fill('#father', 'اسم أول'); await b.fill('#father', 'اسم ثان');
+  await tap(a, 'حفظ'); await see(a, 'تم حفظ التعديل');
+  await tap(b, 'حفظ'); await see(b, 'احتفظ بتعديلي'); await shot(b, '18-conflict');
+  await tap(b, 'احتفظ بتعديلي'); await see(b, 'تم حفظ التعديل'); await see(a, 'اسم ثان');
+});
+
+phones('rows moved in the sheet: the edit is refused and the page reloads', async (a, b, shot, app) => {
+  await openFamily(a, 'أم كريم'); await editPart(a, 'السكن وعدد الأفراد'); await a.fill('#village', 'قرية أخرى');
+  const x = cells(app, 1001), y = cells(app, 1003);
+  for (let c = 2; c < 63; c++) [x[c], y[c]] = [y[c], x[c]];
+  await tap(a, 'حفظ'); await see(a, 'تغيّرت صفوف الشيت'); await shot(a, '19-moved');
+  assert.ok(![...x, ...y].includes('قرية أخرى'));
+  await tap(a, 'افتح القائمة'); await openFamily(a, 'أم كريم'); await see(a, 'كود MA1003');
+});
+
+phones('the connection drops during a save: it is sent later, once', async (a, b, shot, app) => {
+  let lost = 0;
+  await tap(a, 'أسرة جديدة'); await a.fill('#listName', 'أسرة بلا شبكة'); await tap(a, 'التالي'); await a.selectOption('#area', { index: 1 });
+  await a.fill('#size', '4'); await tap(a, 'التالي'); await tap(a, 'التالي');
+  // The first try reaches the server but its answer is lost. The second never leaves the phone.
+  await a.route('**/call', async (r) => {
+    if (lost >= 2 || !r.request().postData().includes('apiApply')) return r.continue();
+    if (!lost++) await r.fetch();
+    await r.abort();
+  });
+  await tap(a, 'حفظ'); await see(a, 'لا يوجد اتصال'); await shot(a, '20-offline');
+  await a.goBack(); assert.equal(await title(a), 'راجع ثم احفظ'); // stays until there is an answer
+  await see(a, 'تم حفظ الأسرة بكود MA1007'); await see(b, 'أسرة بلا شبكة');
+  assert.equal(app.book.getSheetByName('إدخال').cells.filter((r) => r && r[6] === 'أسرة بلا شبكة').length, 1);
+});
+
+test('the pasted version (dist/) works in the browser too', () => withPhones(newServer({ root: require('../tools/bundle')() }), async (a, b) => {
+  await openFamily(a, 'أسرة أم آدم'); await tap(a, 'تقييم الأسرة'); await tap(a, 'دخل مرتفع'); await tap(a, 'حفظ'); await see(a, 'تم حفظ');
+  await b.locator('.row', { hasText: 'أم آدم' }).getByText('دخل مرتفع').waitFor();
+}));

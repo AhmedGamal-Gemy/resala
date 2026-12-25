@@ -1,0 +1,57 @@
+<script>
+/* Saving the form, and what to do when the server says no. The person stays on the form until there is an answer. */
+function formSave(force) {
+  var form = FORM, op;
+  if (form.id) {
+    op = { type: 'editFamily', id: form.id, who: form.was.who, set: formChanges(), was: {}, force: force };
+    Object.keys(op.set).forEach(function (k) { op.was[k] = form.was[k]; });
+    if (!Object.keys(op.set).length) { FORM = null; return go('family', form.id); }
+  } else {
+    op = { type: 'addFamily', family: {}, force: force };
+    Object.keys(FIELD_NAMES).forEach(function (k) { op.family[k] = formValue(k); });
+  }
+  form.error = form.problem = null;
+  var answer = save(copy(op));
+  draw();
+  answer.then(function (r) {
+    if (r.ok) {
+      FORM = null;
+      go('family', r.id);
+      return toast(form.id ? 'تم حفظ التعديل' : 'تم حفظ الأسرة بكود MA' + r.id);
+    }
+    if (r.code === 'INVALID' || r.code === 'ERROR' || r.code === 'NOT_READY') return showFormError({ key: r.more.field, text: r.message });
+    form.problem = { code: r.code, text: r.message, now: r.more.now || {}, ids: r.more.ids || [] };
+    draw();
+  });
+}
+
+function formProblem() {
+  var p = FORM.problem, html = '<p class="err" role="alert">' + esc(p.text) + '</p>';
+  if (p.code === 'DUPLICATE') {
+    return html + p.ids.map(function (id) { return button('cta alt', 'openFamily', id, 'افتح الأسرة MA' + id); }).join('') +
+      '<p class="note">إذا كنت متأكدًا أنها أسرة مختلفة:</p>' + button('cta alt', 'saveAnyway', '', 'حفظ رغم التكرار');
+  }
+  if (p.code !== 'CONFLICT') return html + button('cta', 'openList', '', 'افتح القائمة'); // the family moved or is gone
+  return html + Object.keys(p.now).map(function (k) {
+    var line = function (label, value) { return label + ': ' + bdi(showValue(k, value) || 'فارغ'); };
+    return '<div class="note"><b>' + FIELD_NAMES[k] + '</b><p>' +
+      line('المسجل الآن', p.now[k]) + '<br>' + line('تعديلك', formValue(k)) + '</p></div>';
+  }).join('') + button('cta alt', 'useTheirs', '', 'استخدم المسجل الآن') + button('cta alt', 'useMine', '', 'احتفظ بتعديلي');
+}
+/* From here on the person has seen the other value. In a list, items they did not touch follow the other person. */
+function settle(mine) {
+  var now = FORM.problem.now;
+  Object.keys(now).forEach(function (k) {
+    var was = FORM.was[k], v = FORM.v[k];
+    if (Array.isArray(v)) FORM.v[k] = v.map(function (n, i) { return mine && n !== was[i] ? n : now[k][i]; });
+    else if (!mine) FORM.v[k] = ID_KEYS.indexOf(k) >= 0 ? '' : now[k];
+    FORM.was[k] = copy(now[k]);
+  });
+  FORM.bride = FORM.bride || hasBride(FORM.was);
+  FORM.problem = null;
+}
+ACTIONS.saveAnyway = function () { formSave(true); };
+ACTIONS.useMine = function () { settle(true); formSave(false); };
+ACTIONS.useTheirs = function () { settle(false); draw(); };
+ACTIONS.openList = function () { FORM = null; go('home'); };
+</script>

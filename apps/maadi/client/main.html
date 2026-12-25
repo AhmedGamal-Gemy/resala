@@ -1,79 +1,33 @@
 <script>
-/* Navigation, events and start-up. */
-function draw(top) {
-  if (!DB.meta) return;
-  var screen = SCREENS[VIEW.name](), active = document.activeElement, key = active && active.id;
-  $('head').innerHTML = '<div class="top">' + (screen.root ? '' : '<button class="back" data-a="back">رجوع</button>') + '<h1>' + screen.title + '</h1><span id="net"></span></div>' + (screen.under || '');
-  $('app').innerHTML = screen.body;
-  showNet();
-  if (top) scrollTo(0, 0);
-  else if (key && $(key)) {
-    $(key).focus({ preventScroll: true });
-    if (key === 'q') $(key).setSelectionRange(HOME.q.length, HOME.q.length);
-  }
-}
-/* New data arrived. Never redraw under someone who is filling in a form. */
-function refresh() {
-  if (VIEW.name === 'home' && $('found')) {
-    $('found').innerHTML = (HOME.q ? '' : homeTasks()) + homeList();
-    return showNet();
-  }
-  var typing = document.activeElement && document.activeElement.tagName === 'SELECT';
-  if (SCREENS[VIEW.name] && !SCREENS[VIEW.name]().still && !typing) draw(); else showNet();
-}
-
-/* The browser's own Back button works too. */
-function go(name, id) {
-  VIEW = { name: name, id: id || 0 };
-  $('toast').hidden = true;
-  ORDER.confirm = false; ORDER.error = '';
-  google.script.history.push(VIEW, {}, name + (id ? '-' + id : ''));
-  draw(true);
-}
-var PARENT = { family: 'home', bags: 'home', visits: 'home', order: 'home', visit: 'visits', form: 'home' };
-ACTIONS.back = function () {
-  if (VIEW.name === 'form' && FORM.step > 1 && !FORM.saving) { FORM.step--; FORM.error = ''; FORM.problem = null; return draw(true); }
-  if (VIEW.name === 'form' && FORM.id) return go('family', FORM.id);
-  go(PARENT[VIEW.name] || 'home');
-};
-ACTIONS.go = function (name) { go(name); };
-ACTIONS.showAll = function (group) { (VIEW.name === 'visit' ? VISIT : FORM).all[group] = true; draw(); };
-ACTIONS.qty = function (x) {
-  var p = x.split(':'), list = (VIEW.name === 'visit' ? VISIT : FORM).v[p[0]];
-  (VIEW.name === 'visit' ? VISIT : FORM).all[p[0]] = true;
-  list[p[1]] = Math.min(20, Math.max(0, list[p[1]] + Number(p[2])));
-  draw();
-};
-
+/* Events and start-up. */
 document.addEventListener('click', function (e) {
   var b = e.target.closest('[data-a]');
-  if (!b || b.disabled || !ACTIONS[b.dataset.a]) return;
-  var a = b.dataset.a, x = b.dataset.x;
-  ACTIONS[a](x);
-  if (document.contains(b)) return;
-  [].slice.call(document.querySelectorAll('[data-a="' + a + '"]')).some(function (n) { // keep keyboard focus after a redraw
-    if (n.dataset.x === x) { n.focus({ preventScroll: true }); return true; }
-    return false;
-  });
+  if (b && !b.disabled && ACTIONS[b.dataset.a]) ACTIONS[b.dataset.a](b.dataset.x);
 });
-var digits = function (s) { return s.replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }); };
 document.addEventListener('input', function (e) {
   var t = e.target;
-  if (t.id === 'q') { HOME.q = digits(t.value); HOME.limit = 40; refresh(); }
-  if (VIEW.name === 'form' && t.dataset.f) FORM.v[t.dataset.f] = /^(phone|income|fatherId|motherId)$/.test(t.id) ? digits(t.value).trim() : t.value;
-  if (t.id === 'convoyDate') ORDER.date = t.value;
+  if (t.id === 'q') { HOME.q = t.value; HOME.limit = 40; refresh(); }
+  if (VIEW.name !== 'form' || !t.dataset.f) return;
+  FORM.v[t.id] = tidyValue(t.id, t.value);
+  clearFormError();
+  if ($('alike')) $('alike').innerHTML = alikeHint();
 });
 document.addEventListener('change', function (e) {
-  var t = e.target;
-  if (t.id === 'bagMonth') { BAGS.month = Number(t.value); draw(); }
-  if (t.id === 'bagArea') { BAGS.area = t.value; draw(); }
-  if (t.id === 'priceList' && t.value) save({ type: 'setPriceList', name: t.value }).then(function (r) { if (!r.ok) toast('لم يتم الحفظ: ' + r.message); draw(); });
+  if (e.target.dataset.add && e.target.value) setQuantity(e.target.dataset.add, e.target.value, 1);
 });
-google.script.history.setChangeHandler(function (e) {
-  var v = e.state || { name: 'home', id: 0 };
-  VIEW = (v.name === 'form' && !FORM) || (v.name === 'visit' && !VISIT) ? { name: 'home', id: 0 } : v;
-  draw(true);
+/* Enter moves to the next field, like the phone's "next" key. */
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Enter' || e.isComposing || e.target.tagName !== 'INPUT' || VIEW.name !== 'form') return;
+  e.preventDefault();
+  var all = [].slice.call(document.querySelectorAll('main input, main select, main textarea, #foot button'));
+  all[all.indexOf(e.target) + 1].focus();
 });
+window.addEventListener('beforeunload', function (e) {
+  if (!NET.saving && !formIsDirty()) return;
+  e.preventDefault();
+  e.returnValue = '';
+});
+google.script.history.setChangeHandler(onHistory);
 
 (function start() {
   call('apiSync', BOOT.key, '').then(function (sync) {

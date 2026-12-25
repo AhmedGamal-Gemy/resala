@@ -4,7 +4,7 @@
 
 **Goal:** replace direct editing of the "المعادي" Google Sheet with an Apps Script web app (Arabic, RTL) that is fast, handles several people editing at once, and keeps everyone's edits in sync.
 
-**Status (25 Dec 2026):** documentation only. No app code yet, and no sheet was changed.
+**Status (25 Dec 2026):** release 1, family entry only, is written in [apps/maadi](../../apps/maadi/README.md) and tested on a computer. It is not installed yet, and no sheet was changed.
 
 | Doc | Content |
 |---|---|

@@ -11,8 +11,7 @@ one.
 ## Structure
 
 Each Apps Script project gets its own directory under `apps/<name>/`
-once it actually exists (none has been created yet — this repo is
-currently just the dev environment scaffolding). Within each project
+once it actually exists. The first is [`apps/maadi`](apps/maadi/README.md). Within each project
 directory: the `.gs`/`.html` source, an `appsscript.json` manifest, and
 a `.clasp.json` (gitignored, machine-specific — see `.clasp.json`
 handling in `docs/WORKFLOW.md`).

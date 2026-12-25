@@ -1,0 +1,61 @@
+<script>
+/* Which screen is open, drawing it, and moving between screens. */
+var VIEW = { name: 'home', id: 0 };
+var SCREENS = {}, ACTIONS = {};
+
+/* A screen returns {title, body, under, root}. "isNew" = the person just arrived here. */
+function draw(isNew) {
+  if (!DB.meta) return;
+  var screen = SCREENS[VIEW.name]();
+  keepFocus(function () {
+    $('head').innerHTML = '<div class="top">' + (screen.root ? '' : button('back', 'back', '', 'رجوع', NET.saving ? 'disabled' : '')) +
+      '<h1 tabindex="-1">' + screen.title + '</h1><span id="net" role="status"></span></div>' + (screen.under || '');
+    $('app').innerHTML = screen.body;
+  });
+  showNet();
+  if (!isNew) return;
+  document.querySelector('h1').focus({ preventScroll: true }); // screen readers announce the new screen
+  scrollTo(0, VIEW.name === 'home' ? HOME.scroll : 0);
+}
+/* New data arrived. Never redraw under someone who is typing. */
+function refresh() {
+  if (VIEW.name === 'home') keepFocus(function () { $('found').innerHTML = homeList(); });
+  else if (VIEW.name === 'family') draw();
+  showNet();
+}
+
+/* null keeps the ?k= part of the address. An empty object would remove it, and a reload would lose the person's access. */
+function remember(view) { google.script.history.push(view, null, view.name + (view.id ? '-' + view.id : '')); }
+function go(name, id) {
+  if (VIEW.name === 'home') HOME.scroll = scrollY;
+  VIEW = { name: name, id: id || 0 };
+  $('toast').hidden = true;
+  remember(VIEW);
+  draw(true);
+}
+/* Like go(), but asks first when something typed would be lost. */
+function leaveTo(name, id) {
+  if (NET.saving) return;
+  if (VIEW.name === 'form' && formIsDirty()) return askToLeave({ name: name, id: id || 0 });
+  FORM = null;
+  go(name, id);
+}
+ACTIONS.back = function () {
+  if (VIEW.name === 'form' && formStepBack()) return;
+  if (VIEW.name === 'form' && FORM.id) return leaveTo('family', FORM.id);
+  leaveTo('home');
+};
+/* The phone's own Back button. */
+function onHistory(e) {
+  var to = e.state || { name: 'home', id: 0 };
+  if (VIEW.name === 'form' && (NET.saving || FORM.step > 1 || formIsDirty())) {
+    remember(VIEW); // stay here: the browser has already moved, so put this screen back on top
+    if (!NET.saving) ACTIONS.back();
+    return;
+  }
+  if (VIEW.name === 'home') HOME.scroll = scrollY;
+  FORM = null;
+  VIEW = to.name === 'form' ? { name: to.id ? 'family' : 'home', id: to.id } : to; // a closed form is not opened again
+  draw(true);
+}
+</script>

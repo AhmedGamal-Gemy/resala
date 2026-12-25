@@ -1,0 +1,59 @@
+<script>
+/* The words for each field, and how a value is shown. Used by the family page and the form. */
+var FIELD_NAMES = {
+  listName: 'اسم الأسرة في الكشف', father: 'رب المنزل', fatherId: 'الرقم القومي للأب', mother: 'ربة المنزل', motherId: 'الرقم القومي للأم',
+  phone: 'التليفون', area: 'المنطقة', village: 'القرية', guide: 'اسم الدليل',
+  size: 'عدد الأفراد', marital: 'الحالة الاجتماعية', income: 'صافي الدخل',
+  date: 'تاريخ الاستكشاف', type: 'نوع الاستكشاف', cls: 'التقييم', items: 'الأجهزة المطلوبة', damaged: 'أجهزة تالفة عندها',
+  bride: 'اسم العروسة', brideId: 'الرقم القومي للعروسة', groom: 'اسم العريس', brideStatus: 'حالة العروسة',
+  engagement: 'ميعاد الخطوبة', wedding: 'ميعاد الزواج',
+  services: 'خدمات أخرى', projectType: 'نوع المشروع', projectGrade: 'درجة الاستحقاق', notes: 'ملاحظات'
+};
+var ID_KEYS = ['fatherId', 'motherId', 'brideId'];
+var BRIDE_KEYS = ['bride', 'brideId', 'groom', 'brideStatus', 'engagement', 'wedding'];
+/* The form steps, and the parts of the family page. */
+var SECTIONS = [
+  { name: 'بيانات الأسرة', keys: ['listName', 'father', 'fatherId', 'mother', 'motherId', 'phone'] },
+  { name: 'السكن وعدد الأفراد', keys: ['area', 'village', 'guide', 'size', 'marital', 'income'] },
+  { name: 'التقييم والاحتياجات', keys: ['date', 'type', 'cls', 'items', 'damaged'] },
+  { name: 'إضافي', keys: BRIDE_KEYS.concat('services', 'projectType', 'projectGrade', 'notes') }
+];
+var CLASS_NAMES = {
+  A: 'A (0-750)', B: 'B (750-1500)', high: 'دخل مرتفع', seasonYes: 'مستحق شنط', seasonNo: 'غير مستحق', '': 'لم تُقيّم'
+};
+var GENERAL = 'عام', SEASONAL = 'موسمي';
+
+function familyName(f) { return f.listName || f.father || f.mother || 'MA' + f.id; }
+function hasBride(f) { return BRIDE_KEYS.some(function (k) { return f[k]; }); }
+function projectIndex() { return DB.meta.names.services.indexOf('مشروع'); }
+
+/* One item of a list: "سرير 120 × 2". A word typed in the sheet instead of a number is shown as it is. */
+function showItem(name, n) {
+  if (!n) return '';
+  return typeof n === 'string' ? name + ' (' + n + ')' : name + (n > 1 ? ' × ' + n : '');
+}
+/* Text for one value, or '' when there is nothing to show. */
+function showValue(key, value) {
+  if (Array.isArray(value)) {
+    return value.map(function (n, i) { return showItem(DB.meta.names[key][i], n); }).filter(Boolean).join('، ');
+  }
+  if (/^id-/.test(value)) return 'مسجل'; // a saved national ID: the number stays on the server
+  if (key === 'cls') return CLASS_NAMES[value];
+  return String(value || value === 0 ? value : '').trim().replace(/^(\d{4})-(\d\d)-(\d\d)$/, function (_, y, m, d) {
+    return Number(d) + '/' + Number(m) + '/' + y;
+  });
+}
+/* "always" = a field to show even when it is empty. */
+function details(f, keys, always) {
+  return '<dl>' + keys.map(function (k) {
+    var text = showValue(k, f[k]) || (k === always ? 'غير مكتوب' : '');
+    return text ? '<dt>' + FIELD_NAMES[k] + '</dt><dd>' + bdi(text) + '</dd>' : '';
+  }).join('') + '</dl>';
+}
+
+/* People write the same name in different ways: أ/ا، ة/ه، ى/ي, vowel marks, extra spaces. */
+function simple(s) {
+  return digits(s).toLowerCase().replace(/[\u064b-\u065f\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+    .replace(/\s+/g, ' ').trim();
+}
+</script>

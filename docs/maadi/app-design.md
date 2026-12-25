@@ -1,6 +1,6 @@
 # App design
 
-Desk research; nothing is load-tested. Sources and full limits: [reference/apps-script-research.md](reference/apps-script-research.md).
+The full target design. Release 1 covers family entry only and is simpler in places; [apps/maadi/README.md](../../apps/maadi/README.md) says what exists. Desk research; nothing is load-tested. Sources and full limits: [reference/apps-script-research.md](reference/apps-script-research.md).
 
 ## Recommendation
 
@@ -20,7 +20,7 @@ Apps Script + a private Google Sheet, with all storage behind one module so it c
 - Each family page shows one next action.
 - Never type a family code. Pick from a list or search by name.
 - Calculate what can be calculated (bags, totals) and hide what does not apply.
-- Every tap that changes data can be undone.
+- Every tap that changes data can be undone (later; not in release 1).
 - Sync stays invisible unless two people change the same field.
 
 A clickable prototype with made-up data exists outside this repo. Test it with two or three real users before building.
