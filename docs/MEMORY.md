@@ -38,3 +38,17 @@ is actually requested. **No specific app has been started here yet.**
 
 - No formal ask from Resala yet. When one lands, start the relevant
   project under `apps/<name>/` following `docs/WORKFLOW.md`.
+
+## Maadi sheet migration (25 Dec 2026)
+
+- **First project chosen by Ahmed:** replace the Maadi convoy Google Sheet
+  (المعادي 2027) with an Apps Script web UI. Goals: fast, concurrent users,
+  edits synced between them. Step one is documentation, before any code.
+  This supersedes "No specific app has been started here yet" above.
+- Docs live in `docs/maadi/`; start at its `README.md`.
+- Recommended, **not yet confirmed by Ahmed**: Apps Script + private Sheet,
+  storage behind one module so it can move to Firestore.
+- The central order file (الطلبية المركزية) reads the `طلبية` tab by
+  position, so any replacement must keep that layout.
+- This GitHub repo is public. Keep names, national IDs, phones, exports and
+  spreadsheet links out of it.
