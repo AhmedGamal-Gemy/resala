@@ -11,6 +11,7 @@ document.addEventListener('input', function (e) {
   FORM.v[t.id] = tidyValue(t.id, t.value);
   clearFormError();
   if ($('alike')) $('alike').innerHTML = alikeHint();
+  if ($('review')) $('review').innerHTML = review();
 });
 /* Enter moves to the next field, like the phone's "next" key. */
 document.addEventListener('keydown', function (e) {
@@ -29,7 +30,7 @@ google.script.history.setChangeHandler(onHistory);
 (function start() {
   call('apiSync', BOOT.key, '').then(function (sync) {
     receive(sync);
-    draw(true);
+    if (!resumeUnsent()) draw(true);
     poll();
   }, function (e) {
     if (isDenied(e)) return;

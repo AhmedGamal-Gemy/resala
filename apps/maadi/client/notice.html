@@ -4,5 +4,11 @@
 <body style="font:18px/1.7 Tahoma,sans-serif;padding:32px;max-width:480px;margin:auto">
   <h1 style="font-size:24px"><?= title ?></h1>
   <p><?= text ?></p>
+  <script>
+    try {
+      var forget = <?!= forget ?>;
+      if (forget) Object.keys(localStorage).forEach(function (k) { if (k.indexOf(forget) === 0) localStorage.removeItem(k); });
+    } catch (e) { /* no storage */ }
+  </script>
 </body>
 </html>

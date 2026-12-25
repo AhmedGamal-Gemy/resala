@@ -49,6 +49,19 @@ function serviceFields(v) {
     (v.services[projectIndex()] ? input('projectType') + choice('projectGrade') : '');
 }
 
+/* All that will be saved, just above the button. main.html refreshes it while typing. */
+function review() {
+  var v = {};
+  Object.keys(FIELD_NAMES).forEach(function (k) { v[k] = formValue(k); });
+  return SECTIONS.map(function (s) { return details(v, s.keys, { phone: 'غير مكتوب', items: 'لا يوجد' }); }).join('');
+}
+/* Only a clear contradiction. In the 2026 sheet other mixes are common, so this never blocks. */
+function incomeHint(v) {
+  var income = Number(v.income);
+  return (v.cls === 'A' || v.cls === 'B') && income > 1500 ?
+    '<p class="note">صافي الدخل المكتوب ' + bdi(String(income)) + ' أعلى من حدود التقييم ' + v.cls + '. راجعه، أو أكمل إذا كان صحيحًا.</p>' : '';
+}
+
 var FORM_SECTIONS = [
   function () {
     return input('listName', 'maxlength="300" placeholder="مثال: أسرة أم كريم"') + input('father') + idInput('fatherId') +
@@ -65,14 +78,13 @@ var FORM_SECTIONS = [
     var classes = v.type === SEASONAL ? ['seasonYes', 'seasonNo', ''] : ['A', 'B', 'high', ''];
     return (FORM.filled ? '<p class="note">التاريخ أو النوع لم يكن مكتوبًا، فملأناه لك. راجعه قبل الحفظ.</p>' : '') +
       dateField('date', FIELD_NAMES.date, v.date) + pick('type', [[GENERAL, GENERAL], [SEASONAL, SEASONAL]]) +
-      pick('cls', classes.map(function (c) { return [c, CLASS_NAMES[c]]; })) + quantities('items') + quantities('damaged') +
+      pick('cls', classes.map(function (c) { return [c, CLASS_NAMES[c]]; })) + incomeHint(v) + quantities('items') + quantities('damaged') +
       '<label for="notes">' + FIELD_NAMES.notes + '</label>' +
       '<textarea id="notes" data-f="notes" rows="3" maxlength="2000">' + esc(v.notes) + '</textarea>';
   },
   function (v) {
-    var always = { phone: 'غير مكتوب', items: 'لا يوجد' };
-    var parts = SECTIONS.slice(0, 3).map(function (s) { return details(v, s.keys, always); }).join('');
-    return (FORM.id ? '' : '<div class="note">' + parts + '</div>') + brideFields() + serviceFields(v);
+    return brideFields() + serviceFields(v) +
+      (FORM.id ? '' : '<h2>راجع قبل الحفظ</h2><div class="note" id="review">' + review() + '</div>');
   }
 ];
 

@@ -29,10 +29,14 @@ function call(name) {
 /*
  * Sends one edit until the server answers. Every try carries the same id, and the server never applies it twice.
  * Resolves with {ok, id} or {ok: false, code, message, more}.
+ * unsent = an edit that this phone still held when the page was closed.
  */
-function save(op) {
-  var opId = Date.now().toString(36) + Math.random().toString(36).slice(2);
+function save(op, unsent) {
+  var opId = unsent ? unsent.opId : Date.now().toString(36) + Math.random().toString(36).slice(2);
   NET.saving = true;
+  NET.slow = false;
+  keepUnsent({ opId: opId, op: op, form: FORM, at: unsent ? unsent.at : Date.now() });
+  setTimeout(function () { NET.slow = NET.saving; showNet(); }, 8000);
   showNet();
   return new Promise(function (done) {
     var again = function () {
@@ -44,6 +48,7 @@ function save(op) {
         NET.failed = 0;
         if (r.busy) return again();
         NET.saving = false;
+        dropUnsent(opId);
         receive(r.sync);
         showNet();
         done(r.result);
@@ -61,8 +66,32 @@ function isDenied(e) {
   if (String(e && e.message).indexOf('DENIED') < 0) return false;
   NET.denied = true;
   NET.saving = false;
+  try { // this link was stopped: leave nothing of it on the phone. The owner, who has no key, is only signed out
+    if (BOOT.key) Object.keys(localStorage).forEach(function (k) { if (k.indexOf(BOOT.slot) === 0) localStorage.removeItem(k); });
+  } catch (x) { /* no storage */ }
   $('app').innerHTML = '<p class="note">انتهت صلاحية هذا الرابط. اطلب رابطًا جديدًا من المسؤول.</p>';
   return true;
+}
+
+/*
+ * An edit being saved is kept on this phone until the server answers, so closing the page does not lose it.
+ * It holds what was typed, so it is removed as soon as there is an answer, and after 7 days in any case.
+ * Some browsers refuse storage: then the page works as before, without this.
+ */
+function keepUnsent(edit) { try { localStorage.setItem(BOOT.slot + edit.opId, JSON.stringify(edit)); } catch (e) { /* no storage */ } }
+function dropUnsent(opId) { try { localStorage.removeItem(BOOT.slot + opId); } catch (e) { /* no storage */ } }
+/* The oldest edit of this link, or null. Also clears what is too old or broken, of any link. */
+function readUnsent() {
+  var mine = [];
+  try {
+    Object.keys(localStorage).filter(function (k) { return k.indexOf('maadi-unsent-') === 0; }).forEach(function (k) {
+      var edit = null;
+      try { edit = JSON.parse(localStorage.getItem(k)); } catch (e) { /* broken */ }
+      if (!edit || !edit.op || !edit.form || !(Date.now() - edit.at < 7 * 864e5)) localStorage.removeItem(k);
+      else if (k.indexOf(BOOT.slot) === 0) mine.push(edit);
+    });
+  } catch (e) { /* no storage */ }
+  return mine.sort(function (a, b) { return a.at - b.at; })[0] || null;
 }
 
 /* Every 5 seconds while in use, every 15 when idle, never when the page is hidden. */
@@ -88,16 +117,21 @@ function poll() {
   });
 }
 
-/* Quiet when all is well. */
+/* Quiet when all is well. While saving, the same news stands beside the button, where the person is looking. */
+function offline() { return NET.failed > 0 || navigator.onLine === false; }
 function showNet() {
+  var news = $('saving') && savingNews();
+  if ($('saving') && $('saving').innerHTML !== news) $('saving').innerHTML = news;
   var el = $('net');
   if (!el) return;
-  el.className = NET.failed ? 'off' : '';
-  el.textContent = NET.failed ? 'لا يوجد اتصال، نحاول مرة أخرى' : NET.saving ? 'جارٍ الحفظ…' : '';
+  el.className = offline() ? 'off' : '';
+  el.textContent = offline() ? 'لا يوجد اتصال، نحاول مرة أخرى' : NET.saving ? 'جارٍ الحفظ…' : '';
 }
 
 document.addEventListener('visibilitychange', poll);
 window.addEventListener('online', poll);
+window.addEventListener('online', showNet);
+window.addEventListener('offline', showNet);
 ['pointerdown', 'keydown'].forEach(function (t) {
   document.addEventListener(t, function () {
     var idle = Date.now() - NET.lastTouch > 60000;

@@ -24,33 +24,33 @@ var NAMES = {
 };
 var PROJECT = NAMES.services.indexOf('مشروع');
 
-/** Every field people fill in. "kind" says how the cell is read, checked and written (see Fields.gs). */
+/** Every field people fill in. "kind" says how the cell is read, checked and written (see Fields.gs). "label" is for the log. */
 var FIELDS = {
-  date: { col: 3, kind: 'date' },
-  village: { col: 4, kind: 'text' },
-  area: { col: 5, kind: 'list', required: true }, // options come from تقرير
-  guide: { col: 6, kind: 'text' },
-  listName: { col: 7, kind: 'text' },
-  income: { col: 8, kind: 'number' },
-  marital: { col: 9, kind: 'list', options: ['متزوج', 'آعزب', 'أرملة', 'مطلقة'] },
-  father: { col: 10, kind: 'text' },
-  fatherId: { col: 11, kind: 'id' },
-  mother: { col: 12, kind: 'text' },
-  motherId: { col: 13, kind: 'id' },
-  phone: { col: 14, kind: 'phone' },
-  size: { col: 15, kind: 'size' },
-  bride: { col: 16, kind: 'text' },
-  brideId: { col: 17, kind: 'id' },
-  groom: { col: 18, kind: 'text' },
-  brideStatus: { col: 19, kind: 'list', options: ['مخطوبة', 'مكتوب كتابها'] },
-  engagement: { col: 20, kind: 'date' },
-  wedding: { col: 21, kind: 'text' },
-  items: { col: 22, kind: 'counts' },
-  damaged: { col: 39, kind: 'counts' },
-  type: { col: 45, kind: 'list', required: true, options: ['عام', SEASONAL] },
-  cls: { col: 46, kind: 'class' },
-  notes: { col: 52, kind: 'text' },
-  services: { col: 54, kind: 'ticks' },
-  projectType: { col: 62, kind: 'text' },
-  projectGrade: { col: 63, kind: 'list', options: ['A', 'B'] }
+  date: { col: 3, label: 'تاريخ الاستكشاف', kind: 'date' },
+  village: { col: 4, label: 'القرية', kind: 'text' },
+  area: { col: 5, label: 'المنطقة', kind: 'list', required: true }, // options come from تقرير
+  guide: { col: 6, label: 'اسم الدليل', kind: 'text' },
+  listName: { col: 7, label: 'اسم الأسرة في الكشف', kind: 'text' },
+  income: { col: 8, label: 'صافي الدخل', kind: 'number' },
+  marital: { col: 9, label: 'الحالة الاجتماعية', kind: 'list', options: ['متزوج', 'آعزب', 'أرملة', 'مطلقة'] },
+  father: { col: 10, label: 'رب المنزل', kind: 'text' },
+  fatherId: { col: 11, label: 'الرقم القومي للأب', kind: 'id' },
+  mother: { col: 12, label: 'ربة المنزل', kind: 'text' },
+  motherId: { col: 13, label: 'الرقم القومي للأم', kind: 'id' },
+  phone: { col: 14, label: 'التليفون', kind: 'phone' },
+  size: { col: 15, label: 'عدد الأفراد', kind: 'size' },
+  bride: { col: 16, label: 'اسم العروسة', kind: 'text' },
+  brideId: { col: 17, label: 'الرقم القومي للعروسة', kind: 'id' },
+  groom: { col: 18, label: 'اسم العريس', kind: 'text' },
+  brideStatus: { col: 19, label: 'حالة العروسة', kind: 'list', options: ['مخطوبة', 'مكتوب كتابها'] },
+  engagement: { col: 20, label: 'ميعاد الخطوبة', kind: 'date' },
+  wedding: { col: 21, label: 'ميعاد الزواج', kind: 'text' },
+  items: { col: 22, label: 'المساعدات العينية', kind: 'counts' },
+  damaged: { col: 39, label: 'التالف', kind: 'counts' },
+  type: { col: 45, label: 'نوع الاستكشاف', kind: 'list', required: true, options: ['عام', SEASONAL] },
+  cls: { col: 46, label: 'التقييم', kind: 'class' },
+  notes: { col: 52, label: 'ملاحظات', kind: 'text' },
+  services: { col: 54, label: 'خدمات أخرى', kind: 'ticks' },
+  projectType: { col: 62, label: 'نوع المشروع', kind: 'text' },
+  projectGrade: { col: 63, label: 'درجة الاستحقاق', kind: 'list', options: ['A', 'B'] }
 };

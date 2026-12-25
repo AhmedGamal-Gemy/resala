@@ -67,7 +67,7 @@ function editFamily_(ctx, op) {
   checkFamily_(Object.assign({}, now, clean), clean);
   refuseDuplicates_(book, clean, row, op.force === true);
   if (!sameRow_(row, readRow_(index))) throw moved_(); // the sheet changed while we were checking
-  return saveRow_(ctx, index, cells, 'تعديل أسرة', Object.keys(clean).join(', '));
+  return saveRow_(ctx, index, cells, 'تعديل أسرة', changesText_(book, now, clean));
 }
 
 function moved_() {

@@ -11,6 +11,9 @@ function cacheGet_(key) {
 function cachePut_(key, value, seconds) {
   try { CacheService.getScriptCache().put(key, value, seconds); } catch (e) { console.error(e); }
 }
+function cacheDrop_(key) {
+  try { CacheService.getScriptCache().remove(key); } catch (e) { console.error(e); }
+}
 
 function currentStamp_() {
   var stamp = cacheGet_('stamp');
@@ -34,14 +37,26 @@ function newStamp_(ids) {
 
 function saveSnapshot_(stamp, data) {
   var zipped = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(JSON.stringify(data), 'text/plain')).getBytes());
-  if (zipped.length < 95000) cachePut_('data:' + stamp, zipped, 600);
+  var parts = zipped.match(/.{1,90000}/g) || []; // one cache entry holds 100 KB
+  parts.forEach(function (part, i) { cachePut_('data:' + stamp + ':' + i, part, 600); });
+  cachePut_('data:' + stamp, String(parts.length), 600); // last, so a half-saved copy is never used
 }
 
 function loadSnapshot_(stamp) {
-  var zipped = cacheGet_('data:' + stamp);
-  if (!zipped) return null;
-  var blob = Utilities.newBlob(Utilities.base64Decode(zipped), 'application/x-gzip');
-  return JSON.parse(Utilities.ungzip(blob).getDataAsString('UTF-8'));
+  var count = Number(cacheGet_('data:' + stamp)), zipped = '';
+  if (!count) return null;
+  for (var i = 0; i < count; i++) {
+    var part = cacheGet_('data:' + stamp + ':' + i);
+    if (!part) return null;
+    zipped += part;
+  }
+  try {
+    var blob = Utilities.newBlob(Utilities.base64Decode(zipped), 'application/x-gzip');
+    return JSON.parse(Utilities.ungzip(blob).getDataAsString('UTF-8'));
+  } catch (e) { // parts of two different copies: read the sheet instead
+    console.error(e);
+    return null;
+  }
 }
 
 /**

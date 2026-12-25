@@ -31,6 +31,7 @@ function runOp_(ctx, op) {
     ctx.earlier = findLog_(ctx.opId);
     if (ctx.earlier && ctx.earlier.status === LOG_STATUS.done) return { ok: true, id: ctx.earlier.id };
     ctx.book = readBook_();
+    if (backupOnce_(ctx.book)) ctx.book = readBook_();
     if (op.type === 'addFamily') return { ok: true, id: addFamily_(ctx, op) };
     if (op.type === 'editFamily') return { ok: true, id: editFamily_(ctx, op) };
     return refuse_('INVALID', 'طلب غير معروف.');

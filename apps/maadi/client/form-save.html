@@ -11,11 +11,16 @@ function formSave(force) {
     Object.keys(FIELD_NAMES).forEach(function (k) { op.family[k] = formValue(k); });
   }
   form.error = form.problem = null;
-  var answer = save(copy(op));
+  sendForm(op);
+}
+
+function sendForm(op, unsent) {
+  var form = FORM, answer = save(copy(op), unsent);
   draw();
   answer.then(function (r) {
     if (r.ok) {
       FORM = null;
+      if (unsent && resumeUnsent()) return; // there was more than one
       go('family', r.id);
       return toast(form.id ? 'تم حفظ التعديل' : 'تم حفظ الأسرة بكود MA' + r.id);
     }
@@ -23,6 +28,26 @@ function formSave(force) {
     form.problem = { code: r.code, text: r.message, now: r.more.now || {}, ids: r.more.ids || [] };
     draw();
   });
+}
+
+/* The page was closed before the last save got through: open that form again and send it with the same id. */
+function resumeUnsent() {
+  var unsent = readUnsent();
+  if (!unsent) return false;
+  try {
+    FORM = unsent.form;
+    FORM.error = FORM.problem = FORM.leaving = null;
+    go('form', FORM.id);
+  } catch (e) { // kept by an older version of the app that this one cannot show
+    dropUnsent(unsent.opId);
+    FORM = null;
+    go('home');
+    toast('لم نستطع إكمال حفظ سابق. راجع آخر أسرة كتبتها.');
+    return true;
+  }
+  sendForm(unsent.op, unsent);
+  toast('نكمل حفظ ما كتبته قبل إغلاق الصفحة');
+  return true;
 }
 
 function formProblem() {

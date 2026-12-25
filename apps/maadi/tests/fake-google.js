@@ -9,7 +9,11 @@ class Sheet {
   /** rules = {open: may the app use this tab, readable(r,c), locked(r,c), valid(r,c,value)} */
   constructor(name, cells = [], rules = { open: true }) { Object.assign(this, { name, cells, rules, maxRows: cells.length || 1000, maxCols: Math.max(26, ...cells.map((r) => r.length)) }); }
   getName() { return this.name; }
+  setName(n) { this.name = n; }
   getMaxRows() { return this.maxRows; }
+  getMaxColumns() { return this.maxCols; }
+  insertColumnsAfter(at, n) { this.maxCols += n; }
+  insertRowsAfter(at, n) { this.maxRows += n; }
   get(r, c) {
     const { open, readable } = this.rules;
     if (!open && !(readable && readable(r, c))) throw new Error(`read outside the app's tabs: ${this.name} r${r} c${c}`);
@@ -60,16 +64,21 @@ module.exports = function createServer({ name, sheets, zone = 'Africa/Cairo', ro
     list: sheets, getName: () => name, getSheets() { return this.list; }, getSpreadsheetTimeZone: () => zone,
     getSheetByName(n) { return this.list.find((s) => s.name === n) || null; },
     insertSheet(n) {
-      if (!['_app_users', '_app_log'].includes(n)) throw new Error('unexpected new tab ' + n);
+      if (!/^_app_(users|log|backup_unfinished)$/.test(n) || this.getSheetByName(n)) throw new Error('unexpected new tab ' + n);
       const s = new Sheet(n);
       this.list.push(s);
       return s;
+    },
+    deleteSheet(s) {
+      if (!/^_app_backup_/.test(s.name)) throw new Error('deleting ' + s.name);
+      this.list = this.list.filter((x) => x !== s);
     }
   };
   const state = { email: 'owner@example.com', lockFree: true, cacheDown: false, noSheet: false };
   const cacheStore = {
     get: (k) => { if (state.cacheDown) throw new Error('cache down'); return k in cache ? cache[k] : null; },
-    put: (k, v) => { if (state.cacheDown) throw new Error('cache down'); cache[k] = String(v); }
+    put: (k, v) => { if (state.cacheDown) throw new Error('cache down'); if (String(v).length > 100000) throw new Error('cache value too big'); cache[k] = String(v); },
+    remove: (k) => { delete cache[k]; }
   };
   const propStore = { getProperty: (k) => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); } };
   const signed = (buffer) => Array.from(buffer, (b) => (b > 127 ? b - 256 : b)); // Google returns signed bytes

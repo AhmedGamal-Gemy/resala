@@ -35,7 +35,7 @@ SCREENS.form = function () {
   var place = isNew ? 'خطوة ' + FORM.step + ' من ' + SECTIONS.length : bdi(familyName(FORM.was)) + '، MA' + FORM.id;
   var bar = '<div class="bar"><i style="width:' + 100 * FORM.step / SECTIONS.length + '%"></i></div>';
   return {
-    title: isNew ? (isLastStep() ? 'راجع ثم احفظ' : section.name) : 'تعديل: ' + section.name,
+    title: isNew ? (section.name) : 'تعديل: ' + section.name,
     body: '<div class="dim">' + place + '</div>' + (isNew ? bar : '') +
       '<fieldset' + (NET.saving ? ' disabled' : '') + '>' + FORM_SECTIONS[FORM.step - 1](FORM.v) + '</fieldset>' +
       '<div id="foot">' + formFoot() + '</div>' + leaveQuestion()
@@ -44,10 +44,15 @@ SCREENS.form = function () {
 function isLastStep() { return !!FORM.id || FORM.step === SECTIONS.length; }
 /* Below the fields: what went wrong, and the button to go on. */
 function formFoot() {
-  if (NET.saving) return button('cta', 'formNext', '', 'جارٍ الحفظ…', 'disabled');
+  if (NET.saving) return '<div id="saving" role="status">' + savingNews() + '</div>' + button('cta', 'formNext', '', 'جارٍ الحفظ…', 'disabled');
   if (FORM.problem) return formProblem();
   var text = FORM.error && !FORM.error.key ? '<p class="err" role="alert">' + esc(FORM.error.text) + '</p>' : '';
   return text + button('cta', 'formNext', '', isLastStep() ? 'حفظ' : 'التالي');
+}
+
+function savingNews() {
+  if (offline()) return '<p class="err">لا يوجد اتصال، ولم يكتمل الحفظ. لا تغلق الصفحة: سنكمل الحفظ عند عودة الاتصال.</p>';
+  return NET.slow ? '<p class="note">الحفظ يأخذ وقتًا أطول من المعتاد. لا تغلق الصفحة.</p>' : '';
 }
 
 /* Shows a message under its field and moves there. */

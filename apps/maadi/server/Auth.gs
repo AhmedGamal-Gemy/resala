@@ -40,3 +40,21 @@ function addUser_(name) {
   tab_(TABS.users).appendRow([plainText_(name), hash_(key), true, new Date()]);
   return key;
 }
+
+function activeUsers_() {
+  return tab_(TABS.users).getDataRange().getValues().slice(1)
+    .filter(function (r) { return r[2] === true; }).map(function (r) { return String(r[0]); });
+}
+
+/** Turns off every link with this name, at once. Returns how many. */
+function stopUser_(name) {
+  var tab = tab_(TABS.users), count = 0;
+  tab.getDataRange().getValues().forEach(function (r, i) {
+    if (i === 0 || String(r[0]) !== name || r[2] !== true) return;
+    tab.getRange(i + 1, 3, 1, 1).setValues([[false]]);
+    count++;
+  });
+  SpreadsheetApp.flush();
+  tab.getDataRange().getValues().forEach(function (r) { if (String(r[0]) === name) cacheDrop_('user:' + r[1]); });
+  return count;
+}

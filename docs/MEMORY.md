@@ -58,3 +58,10 @@ is actually requested. **No specific app has been started here yet.**
   tab `إدخال` of a copy of the sheet. Code and install steps are in
   `apps/maadi/`. Bags, visits and the convoy order were drafted, then removed;
   commit `f95bbce` has them.
+- **Safety additions (25 Dec 2026), after an independent review:** daily hidden
+  copies, one-family restore, old and new values in the log, and unsent edits
+  kept on the phone. How they work is in `apps/maadi/README.md`.
+- **Income against A/B is only a hint, above 1500.** The 2026 sheet mixes them
+  often (for example B with a negative income), so a strict rule would be wrong.
+- Still open for the team: a trial on real phones, and the day everyone moves
+  from the old sheet to the app.

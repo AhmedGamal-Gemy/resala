@@ -49,7 +49,7 @@ test('strangers and disabled links are refused', () => {
 });
 test('the page can call only what it should', () => {
   const open = Object.keys(newServer().box).filter((k) => !k.endsWith('_') && typeof newServer().box[k] === 'function');
-  assert.deepEqual(open.sort(), ['apiApply', 'apiSync', 'doGet', 'menuAddUser', 'menuAppUrl', 'menuSetup', 'onEdit', 'onOpen']);
+  assert.deepEqual(open.sort(), ['apiApply', 'apiSync', 'doGet', 'menuAddUser', 'menuAppUrl', 'menuRestore', 'menuSetup', 'menuStopUser', 'onEdit', 'onOpen']);
 });
 
 test('add: every field lands in its own column and the formula columns stay', () => {
@@ -332,4 +332,124 @@ test('the first visit prepares the copy, only for the owner and never the origin
   stranger.state.email = '';
   stranger.box.doGet({ parameter: {} });
   assert.deepEqual([...tabs(original), ...tabs(stranger)], []);
+});
+
+const backups = (s) => s.book.list.map((t) => t.name).filter((n) => n.startsWith('_app_backup_'));
+test('backup: one a day, before the first save, equal to the sheet, and old ones go', () => {
+  const s = newServer(), before = sheet(s).map((r) => [...r]);
+  s.book.list.push(...Array.from({ length: 14 }, (_, i) => Object.assign(Object.create(s.book.list[0]), { name: `_app_backup_2020-01-${10 + i}` })));
+  edit(s, 1001, { size: 7 }); edit(s, 1001, { size: 8 });
+  const mine = backups(s).filter((n) => !n.includes('2020')), tab = s.book.getSheetByName(mine[0]);
+  assert.equal(mine.length, 1);
+  assert.deepEqual([backups(s).length, backups(s).includes('_app_backup_2020-01-10')], [14, false]);
+  const last = 9; // the last row in use: a lone visit type does not count
+  assert.deepEqual(tab.cells.slice(0, last), before.slice(0, last));
+  assert.ok(s.book.getSheetByName('_app_users') && s.book.getSheetByName('_app_log'));
+});
+test('backup: a failure never stops a save, and one cut off in the middle is made again', () => {
+  const s = newServer(), insert = s.book.insertSheet;
+  s.book.insertSheet = () => { throw new Error('no room'); };
+  assert.ok(one(s, newFamily()).ok);
+  s.book.insertSheet = insert;
+  s.book.insertSheet('_app_backup_unfinished'); // cut off
+  edit(s, 1001, { size: 7 });
+  assert.equal(backups(s).length, 1); assert.equal(s.book.getSheetByName(backups(s)[0]).cells[3][14], 6);
+});
+test('restore: one family goes back, nothing else changes, and it is logged', () => {
+  const s = newServer(), row = [...sheet(s)[7]], first = one(s, newFamily()).id;
+  edit(s, 1005, { listName: 'خطأ', size: 3, notes: '', wedding: 'x' });
+  edit(s, 1001, { size: 9 });
+  const other = JSON.stringify(sheet(s)[3]);
+  const seen = s.box.planRestore_(s.box.readBook_(), 1005, backups(s)[0]).warnings; assert.equal(seen.length, 1); // its only name changed
+  assert.equal(s.box.restoreFamily_('المالك', 1005, backups(s)[0], seen), true);
+  assert.deepEqual([sheet(s)[7], JSON.stringify(sheet(s)[3])], [row, other]);
+  assert.equal(s.box.restoreFamily_('المالك', 1005, backups(s)[0]), false);
+  assert.throws(() => s.box.restoreFamily_('المالك', first, backups(s)[0]), /غير موجودة/);
+  assert.equal(s.book.getSheetByName('_app_log').cells.at(-1)[2], 'استرجاع أسرة');
+  edit(s, 1005, { phone: '01000000000', notes: 'جديد' }); // the old phone was a word, which the sheet refuses today
+  assert.deepEqual(changed(s, () => assert.throws(() => s.box.restoreFamily_('المالك', 1005, backups(s)[0], seen), /انسخها بيدك/)), []);
+});
+test('the log keeps old and new values, but never a national ID', () => {
+  const s = newServer();
+  edit(s, 1001, { size: 7, phone: '01000000000', fatherId: '29001010000001', items: items({ 0: 3, 1: 2 }) });
+  const text = s.book.getSheetByName('_app_log').cells.at(-1)[4];
+  assert.match(text, /عدد الأفراد: 6 ← 7/); assert.match(text, /التليفون: فارغ ← 01000000000/);
+  assert.match(text, /سرير 120: 2 ← 3/); assert.match(text, /الرقم القومي للأب: تغيّر/);
+  assert.ok(!text.includes('29001010000001') && !text.includes('مرتبة 120') && !/id-/.test(text));
+});
+test('stopping a link works at once', () => {
+  const s = newServer(), key = s.box.addUser_('شخص 1'), other = s.box.addUser_('شخص 2');
+  s.state.email = '';
+  s.call('apiSync', key, ''); s.call('apiSync', other, '');
+  assert.equal(s.box.stopUser_('شخص 1'), 1);
+  assert.throws(() => s.call('apiSync', key, ''), /DENIED/);
+  assert.ok(s.call('apiSync', other, '').families.length);
+  assert.deepEqual([...s.box.activeUsers_()], ['شخص 2']);
+});
+test('a big list is remembered in parts, so polls do not read the sheet again', () => {
+  const s = newServer(), random = () => require('crypto').randomBytes(60).toString('hex');
+  for (let i = 10; i < 1000; i++) Object.assign(sheet(s)[i], { 3: 'قرية', 4: AREA_NAMES[0], 6: random(), 51: random(), 14: 4 });
+  const from = s.call('apiSync', '', '').stamp, stamp = apply(s, newFamily2(s)).sync.stamp;
+  assert.ok(Number(s.cache['data:' + stamp]) > 1);
+  s.box.readBook_ = () => { throw new Error('read the sheet'); };
+  assert.deepEqual(s.call('apiSync', '', from).families.map((f) => f.id), [1001]);
+  delete s.cache[`data:${stamp}:1`];
+  assert.throws(() => s.call('apiSync', '', from), /read the sheet/);
+});
+test('restore: an emptied row comes back; another family in its place needs a clear yes', () => {
+  const s = newServer(), rows = sheet(s), first = [...rows[3]], second = [...rows[4]];
+  edit(s, 1006, { size: 7 });
+  const day = backups(s)[0], wipe = (r) => first.forEach((_, i) => { if (![0, 1, 50, 52].includes(i)) r[i] = typeof first[i] === 'boolean' ? false : ''; });
+  wipe(rows[3]); assert.equal(s.box.restoreFamily_('x', 1001, day), true); assert.deepEqual(rows[3], first);
+  second.forEach((v, i) => { if (i > 1) rows[3][i] = v; });
+  assert.throws(() => s.box.restoreFamily_('x', 1001, day), /أسرة أخرى/); assert.equal(rows[3][6], second[6]);
+  assert.equal(s.box.restoreFamily_('x', 1001, day, s.box.planRestore_(s.box.readBook_(), 1001, day).warnings), true);
+  assert.deepEqual(rows[3], first);
+});
+test('restore: from the oldest copy, and into a row that was only partly emptied', () => {
+  const s = newServer(), row = sheet(s)[3], first = [...row];
+  edit(s, 1006, { size: 7 }); s.book.getSheetByName(backups(s)[0]).name = '_app_backup_2020-01-01';
+  for (let i = 2; i <= 13; i++) s.book.list.push(Object.assign(Object.create(s.book.list[0]), { name: `_app_backup_2021-01-${i + 10}` }));
+  s.book.list.push(Object.assign(Object.create(s.book.list[0]), { name: '_app_backup_2021-02-01' }));
+  row.fill('', 2, 15);
+  assert.throws(() => s.box.restoreFamily_('x', 1001, '_app_backup_2020-01-01'), /أسرة أخرى/);
+  const seen = s.box.planRestore_(s.box.readBook_(), 1001, '_app_backup_2020-01-01').warnings;
+  assert.equal(s.box.restoreFamily_('x', 1001, '_app_backup_2020-01-01', seen), true); assert.deepEqual(row, first);
+});
+test('a stranger or a signed-out owner: only a stopped link clears the phone', () => {
+  const s = newServer(); s.state.email = '';
+  assert.match(s.box.doGet({ parameter: {} }).html, /forget = "";/); assert.match(s.box.doGet({ parameter: { k: 'old' } }).html, /forget = "maadi-unsent-/);
+});
+test('restore: a national ID that another family now has is pointed out', () => {
+  const s = newServer(); sheet(s)[3][10] = 29001010000001; edit(s, 1006, { size: 7 });
+  sheet(s)[3][10] = ''; sheet(s)[4][10] = 29001010000001;
+  assert.throws(() => s.box.restoreFamily_('x', 1001, backups(s)[0]), /مسجل من قبل: MA1002/);
+});
+test('someone types in the sheet while the daily copy is made: nothing of theirs is overwritten', () => {
+  const s = newServer(), insert = s.book.insertSheet;
+  s.book.insertSheet = function (n) { if (n.includes('backup')) { sheet(s)[3][14] = 11; sheet(s)[9][6] = 'أسرة بخط اليد'; } return insert.call(this, n); };
+  assert.equal(edit(s, 1001, { size: 9 }).code, 'CONFLICT'); assert.equal(sheet(s)[3][14], 11);
+  assert.equal(one(s, newFamily()).id, 1008);
+});
+test('a national ID typed in a note, a name or an income is hidden in the log', () => {
+  const s = newServer();
+  edit(s, 1001, { notes: 'رقم الأم 29001010000001', father: '٢٩٠٠١٠١٠٠٠٠٠٠١', income: 29001010000001, village: '290 0101-0000001' });
+  ['2900101/0000001', '290_0101_0000001', '(290)01010000001', '290,0101,0000001', '290\u200f01010000001'].forEach((t) => assert.equal(s.box.hideIds_(t).replace(/^\(/, ''), t[0] === '(' ? '(رقم مخفي)' : 'رقم مخفي)'));
+  edit(s, 1001, { notes: 'تليفون 01000000000' });
+  const text = JSON.stringify(s.book.getSheetByName('_app_log').cells);
+  assert.ok(!/29001010000001|٢٩٠٠|290 0101/.test(text)); assert.match(text, /01000000000/); assert.equal(text.match(/رقم مخفي/g).length, 5);
+});
+const newFamily2 = (s) => { const f = get(s, 1001); return { type: 'editFamily', id: 1001, who: f.who, set: { size: 7 }, was: { size: f.size } }; };
+test('menu: stop a link and restore a family, step by step', () => {
+  const s = newServer(), said = [], ok = {}, yes = {};
+  s.box.addUser_('شخص 1'); edit(s, 1001, { size: 9 });
+  let answers = [];
+  s.box.SpreadsheetApp.getUi = () => ({
+    ButtonSet: {}, Button: { OK: ok, YES: yes }, alert: (...a) => { said.push(a.join(' ')); return yes; },
+    prompt: () => ({ getResponseText: () => answers.shift(), getSelectedButton: () => ok })
+  });
+  answers = ['شخص 1']; s.box.menuStopUser(); assert.match(said.pop(), /توقف/);
+  answers = ['MA1001', backups(s)[0].slice(-10)]; s.box.menuRestore();
+  assert.match(said.pop(), /تم استرجاع/); assert.match(said.pop(), /9 ← 6/);
+  assert.equal(cell(s, 1001, 'O'), 6);
 });

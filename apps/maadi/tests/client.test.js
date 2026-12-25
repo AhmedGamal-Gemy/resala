@@ -30,3 +30,7 @@ test('phones and IDs are tidied', () => {
 test('names compare the same however they are written', () => {
   assert.equal(page.simple(' أُمّ  سَلمى '), page.simple('ام سلمي'));
 });
+test('the log and the page call each field the same', () => {
+  const fields = newServer().box.FIELDS;
+  assert.deepEqual(Object.fromEntries(Object.entries(fields).map(([k, f]) => [k, f.label]).sort()), Object.fromEntries(Object.entries(page.FIELD_NAMES).sort()));
+});

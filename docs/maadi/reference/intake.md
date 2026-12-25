@@ -311,7 +311,7 @@ Because الإعادة reads عيني, **only A and B families can have a re-vis
 |---|---|
 | Headers, formulas, validations, colour rules, merges, named ranges, hidden columns | identical |
 | Checkbox gaps | rows 397-399 have no cells in AT, AU, AV in both files; AX also missing there in 2026 only. AY397 has no formula in both |
-| Area list (تقرير F) | 2026: 14 areas. 2027: 6 areas (<area>, <area>, النادي, <area> الشرعية, <area>, <area> معاذ بن جبل) |
+| Area list (تقرير F) | 2026: 14 areas. 2027: 6 areas |
 | Visit dates (تقرير B) | **the same 2025-11 to 2026-03 dates in both** |
 | Visit counts | 2027 has one entry: 90 عام on 2025-12-05 |
 | Data | 2027: 1 family in row 4; row 5 has only a visit type |

@@ -181,7 +181,8 @@ phones('the connection drops during a save: it is sent later, once', async (a, b
     await r.abort();
   });
   await tap(a, 'حفظ'); await see(a, 'لا يوجد اتصال'); await shot(a, '20-offline');
-  await a.goBack(); assert.equal(await title(a), 'راجع ثم احفظ'); // stays until there is an answer
+  await a.locator('#saving').getByText('لا تغلق الصفحة').waitFor();
+  await a.goBack(); assert.equal(await title(a), 'العروسة والخدمات'); // stays until there is an answer
   await see(a, 'تم حفظ الأسرة بكود MA1007'); await see(b, 'أسرة بلا شبكة');
   assert.equal(app.book.getSheetByName('إدخال').cells.filter((r) => r && r[6] === 'أسرة بلا شبكة').length, 1);
 });
@@ -203,4 +204,55 @@ phones('a quick second tap on minus never changes another item', async (a, b, sh
 phones('a refusal about chips is still shown', async (a) => {
   await openFamily(a, 'أسرة أم سلمى'); await editPart(a, 'التقييم والاحتياجات');
   await a.evaluate(() => showFormError({ key: 'items', text: 'رسالة تجربة' })); await see(a, 'رسالة تجربة');
+});
+
+phones('the page is closed during a save without internet: opening it again finishes the save, once', async (a, b, shot, app) => {
+  const count = () => app.book.getSheetByName('إدخال').cells.filter((r) => r && r[6] === 'أسرة أغلقت').length;
+  await tap(a, 'أسرة جديدة'); await a.fill('#listName', 'أسرة أغلقت'); await tap(a, 'التالي'); await a.selectOption('#area', { index: 1 });
+  await a.fill('#size', '4'); await tap(a, 'التالي'); await tap(a, 'التالي');
+  await a.route('**/call', (r) => (r.request().postData().includes('apiApply') ? r.abort() : r.continue()));
+  await tap(a, 'حفظ'); await a.locator('#saving').getByText('لا تغلق الصفحة').waitFor(); await shot(a, '21-offline-save');
+  a.on('dialog', (d) => d.accept());
+  await a.unroute('**/call'); assert.equal(count(), 0);
+  await a.reload(); await see(a, 'تم حفظ الأسرة بكود MA1007'); assert.equal(count(), 1);
+  assert.equal(await a.evaluate(() => Object.keys(localStorage).length), 0); // nothing stays on the phone
+  await a.reload(); await a.locator('.row').first().waitFor(); assert.equal(count(), 1);
+});
+
+phones('a save finished after reopening can still be questioned', async (a, b, shot, app) => {
+  await openFamily(a, 'أسرة أم كريم'); await editPart(a, 'السكن وعدد الأفراد'); await a.fill('#size', '9');
+  await a.route('**/call', (r) => (r.request().postData().includes('apiApply') ? r.abort() : r.continue()));
+  await tap(a, 'حفظ'); await a.locator('#saving').getByText('لا تغلق الصفحة').waitFor();
+  await openFamily(b, 'أسرة أم كريم'); await editPart(b, 'السكن وعدد الأفراد'); await b.fill('#size', '7'); await tap(b, 'حفظ'); await see(b, 'تم حفظ التعديل');
+  a.on('dialog', (d) => d.accept()); await a.unroute('**/call'); await a.reload();
+  await tap(a, 'احتفظ بتعديلي'); await see(a, 'تم حفظ التعديل'); assert.equal(cells(app, 1001)[14], 9);
+});
+
+phones('the review shows what is chosen in the last step, and a high income gets a hint', async (a, b, shot) => {
+  await tap(a, 'أسرة جديدة'); await a.fill('#listName', 'أسرة مراجعة'); await tap(a, 'التالي'); await a.selectOption('#area', { index: 1 });
+  await a.fill('#size', '4'); await a.fill('#income', '99999'); await tap(a, 'التالي');
+  assert.equal(await a.getByText('أعلى من حدود').count(), 0);
+  await tap(a, 'A (0-750)'); await see(a, 'أعلى من حدود التقييم A'); await shot(a, '22-income'); await tap(a, 'التالي');
+  await tap(a, 'نعم'); await a.fill('#bride', 'عروسة مراجعة'); await tap(a, 'أسقف');
+  await a.locator('#review').getByText('عروسة مراجعة').waitFor(); await a.locator('#review').getByText('أسقف').waitFor(); await shot(a, '23-review');
+  await tap(a, 'حفظ'); await see(a, 'تم حفظ الأسرة');
+});
+
+test('what a phone kept is cleared: too old, broken, or the link was stopped', async () => {
+  const app = newServer(), key = app.box.addUser_('شخص 1');
+  await withPhones(app, async (a) => {
+    const kept = () => a.evaluate(() => Object.keys(localStorage));
+    await a.evaluate(() => {
+      const put = (k, at, form) => localStorage.setItem(k, JSON.stringify({ opId: k, op: {}, form, at }));
+      put('maadi-unsent-other-1', Date.now() - 8 * 864e5, {}); put('maadi-unsent-other-2', Date.now(), {}); put(BOOT.slot + 'x', Date.now(), { v: 1 });
+      localStorage.setItem(BOOT.slot + 'y', '{');
+    });
+    await a.evaluate(() => localStorage.setItem(BOOT.slot + 'x', JSON.stringify({ opId: 'x', op: {}, form: { step: 99 }, at: Date.now() })));
+    await a.reload(); await see(a, 'لم نستطع إكمال'); await a.locator('.row').first().waitFor();
+    assert.deepEqual(await kept(), ['maadi-unsent-other-2']);
+    await a.evaluate(() => localStorage.setItem(BOOT.slot + 'z', 'x'));
+    app.box.stopUser_('شخص 1'); app.state.email = '';
+    await a.reload(); await see(a, 'هذا الرابط لا يعمل');
+    assert.deepEqual(await kept(), ['maadi-unsent-other-2']);
+  }, '?k=' + key);
 });
