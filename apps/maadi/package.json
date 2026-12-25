@@ -1,0 +1,9 @@
+{
+  "name": "maadi-app",
+  "private": true,
+  "scripts": {
+    "start": "node tests/dev-server.js",
+    "test": "node --test tests/server.test.js",
+    "test:browser": "node --test tests/browser.test.js"
+  }
+}

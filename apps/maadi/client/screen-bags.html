@@ -1,0 +1,34 @@
+<script>
+/* Bags: pick month and area, then one tap per family. */
+var BAGS = { month: new Date().getMonth() + 1, area: '', left: false };
+
+SCREENS.bags = function () {
+  var all = families().filter(function (f) { return f.bags || f.months[BAGS.month - 1]; });
+  var areas = all.map(function (f) { return f.area; }).filter(function (a, i, l) { return a && l.indexOf(a) === i; }).sort();
+  var here = all.filter(function (f) { return !BAGS.area || f.area === BAGS.area; }).sort(function (a, b) { return a.area.localeCompare(b.area) || a.id - b.id; });
+  var got = here.filter(function (f) { return f.months[BAGS.month - 1]; });
+  var shown = BAGS.left ? here.filter(function (f) { return got.indexOf(f) < 0; }) : here;
+  return {
+    title: 'توزيع الشنط',
+    body: '<label for="bagMonth">الشهر</label><select id="bagMonth">' + DB.meta.months.map(function (m, i) { return '<option value="' + (i + 1) + '"' + (i + 1 === BAGS.month ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select>' +
+      '<label for="bagArea">المنطقة</label>' + select('bagArea', areas, BAGS.area, 'كل المناطق') +
+      '<h2>تم التسليم: ' + got.length + ' من ' + here.length + '</h2><div class="bar"><i style="width:' + (here.length ? got.length / here.length * 100 : 0) + '%"></i></div>' +
+      chips('bagLeft', [['', 'الكل'], ['1', 'الباقي فقط']], BAGS.left ? '1' : '') +
+      (shown.map(function (f) {
+        var on = f.months[BAGS.month - 1];
+        return '<div class="row"><span><b>' + esc(famName(f)) + '</b><small>MA' + f.id + '، ' + people(f.size) + '، ' + bagText(f.bags) + '</small></span>' +
+          button('got', 'bag', f.id, on ? 'استلمت ✓' : 'تسليم', 'aria-pressed="' + on + '" aria-label="' + (on ? 'استلمت ' : 'تسليم ') + esc(famName(f)) + '"') + '</div>';
+      }).join('') || '<p class="note">لا توجد أسر هنا.</p>')
+  };
+};
+function setBag(id, month, on) {
+  save({ type: 'setBag', id: id, month: month, on: on }).then(function (r) { if (!r.ok) toast('لم يتم الحفظ: ' + r.message); });
+  draw();
+}
+ACTIONS.bag = function (x) {
+  var f = family(Number(x)), month = BAGS.month, on = !f.months[month - 1];
+  setBag(f.id, month, on);
+  toast((on ? 'تم تسجيل استلام ' : 'أُلغي استلام ') + famName(f), function () { setBag(f.id, month, !on); });
+};
+ACTIONS.bagLeft = function (x) { BAGS.left = !!x; draw(); };
+</script>

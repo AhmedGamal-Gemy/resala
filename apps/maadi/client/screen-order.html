@@ -1,0 +1,46 @@
+<script>
+/* Convoy order: add ready families, see the cost, then record delivery. */
+var ORDER = { confirm: false, date: '', error: '', saving: false };
+
+SCREENS.order = function () {
+  var list = inState('ready', 'ordered').sort(function (a, b) { return a.id - b.id; }), inside = list.filter(function (f) { return f.state === 'ordered'; });
+  var free = inside.some(function (f) { return f.visit.items.some(function (n, i) { return n && !prices()[i]; }); });
+  return {
+    title: 'طلبية القافلة', still: ORDER.confirm,
+    body: '<div class="big">' + money(sum(inside.map(function (f) { return cost(f.visit.items); }))) + '</div><p class="dim">في الطلبية: ' + famCount(inside.length) + '</p>' +
+      (free ? '<p class="note">يوجد جهاز بدون سعر، لذلك الإجمالي ناقص. راجع قائمة الأسعار.</p>' : '') +
+      '<label for="priceList">قائمة الأسعار</label>' + select('priceList', DB.meta.priceLists.map(function (l) { return l.name; }), DB.meta.priceList) +
+      (list.map(function (f) {
+        var on = f.state === 'ordered';
+        return '<div class="row"><span><b>' + esc(famName(f)) + '</b><small>' + itemText(f.visit.items, DB.meta.items) + '، ' + money(cost(f.visit.items)) + '</small></span>' +
+          button('got', 'order', f.id, on ? 'مضافة ✓' : 'إضافة', 'aria-pressed="' + on + '" aria-label="' + (on ? 'حذف ' : 'إضافة ') + esc(famName(f)) + '"') + '</div>';
+      }).join('') || '<p class="note">لا توجد أسر جاهزة. سجّل زيارة أولًا.</p>') +
+      '<p class="err" role="alert">' + esc(ORDER.error) + '</p>' +
+      (!inside.length ? '' : ORDER.confirm ? '<label for="convoyDate">تاريخ القافلة</label><input type="date" id="convoyDate" value="' + ORDER.date + '"><p class="note">سيتم تسجيل الاستلام لـ ' + famCount(inside.length) + '، ثم تُفرّغ الطلبية. لا يمكن التراجع من التطبيق.</p>' +
+        button('cta', 'deliver', '', ORDER.saving ? 'جارٍ الحفظ…' : 'تأكيد التسليم', ORDER.saving ? 'disabled' : '') + button('cta alt', 'deliverAsk', '', 'رجوع عن التسليم') : button('cta', 'deliverAsk', '1', 'تم تسليم الطلبية'))
+  };
+};
+function setInOrder(id, on) {
+  save({ type: 'setOrder', id: id, on: on }).then(function (r) { if (!r.ok) toast('لم يتم الحفظ: ' + r.message); });
+}
+function localDate() {
+  var d = new Date(), two = function (n) { return (n < 10 ? '0' : '') + n; };
+  return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate());
+}
+ACTIONS.order = function (x) {
+  var f = family(Number(x)), on = f.state !== 'ordered';
+  setInOrder(f.id, on);
+  draw();
+  toast((on ? 'أُضيفت ' : 'حُذفت ') + famName(f), function () { setInOrder(f.id, !on); draw(); });
+};
+ACTIONS.deliverAsk = function (x) { ORDER.confirm = !!x; ORDER.date = localDate(); ORDER.error = ''; draw(); };
+ACTIONS.deliver = function () {
+  ORDER.saving = true; ORDER.error = '';
+  draw();
+  save({ type: 'deliverOrder', date: ORDER.date, ids: inState('ordered').map(function (f) { return f.id; }) }).then(function (r) {
+    ORDER.saving = false; ORDER.confirm = false;
+    ORDER.error = r.ok ? '' : r.message;
+    if (r.ok) { if (VIEW.name === 'order') go('home'); toast('تم تسجيل تسليم الطلبية'); } else if (VIEW.name === 'order') draw(); else toast('لم يتم الحفظ: ' + r.message);
+  });
+};
+</script>

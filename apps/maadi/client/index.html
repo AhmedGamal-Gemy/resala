@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <base target="_top">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;700&display=swap">
+  <?!= include_('styles') ?>
+</head>
+<body>
+  <header><div id="head"></div></header>
+  <main id="app"><p class="note">جارٍ تحميل الأسر…</p></main>
+  <div id="toast" role="status" hidden></div>
+  <script>var BOOT = <?!= boot ?>;</script>
+  <?!= include_('core-ui') ?>
+  <?!= include_('core-store') ?>
+  <?!= include_('core-sync') ?>
+  <?!= include_('screen-home') ?>
+  <?!= include_('screen-family') ?>
+  <?!= include_('screen-form') ?>
+  <?!= include_('screen-bags') ?>
+  <?!= include_('screen-visits') ?>
+  <?!= include_('screen-order') ?>
+  <?!= include_('main') ?>
+</body>
+</html>

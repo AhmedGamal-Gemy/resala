@@ -1,0 +1,29 @@
+<script>
+/* One family: everything about it, and the single next step. */
+SCREENS.family = function () {
+  var f = family(VIEW.id);
+  if (!f) return { title: 'الأسرة غير موجودة', body: '<p class="note">ربما حُذفت من الشيت.</p>' };
+  var items = f.visit && f.visit.result === 'نعم' ? f.visit.items : f.items;
+  var at = { visit: 1, later: 1, ready: 2, ordered: 3, done: 4 }[f.state];
+  var next = {
+    unrated: ['editFamily', f.id + ':3', 'تقييم الأسرة'], visit: ['openVisit', f.id, 'تسجيل الزيارة'], later: ['openVisit', f.id, 'تسجيل الزيارة'],
+    ready: ['addToOrder', f.id, 'إضافة إلى الطلبية'], ordered: ['go', 'order', 'فتح الطلبية']
+  }[f.state];
+  var info = [['المنطقة', f.area], ['القرية', f.village], ['الدليل', f.guide], ['رب المنزل', f.father], ['ربة المنزل', f.mother], ['التليفون', f.phone],
+    ['عدد الأفراد', f.size || ''], ['الحالة', f.marital], ['النوع', f.type], ['التقييم', LABEL.cls[f.cls] || '']];
+  return {
+    title: esc(famName(f)),
+    body: '<p class="dim">كود MA' + f.id + '، ' + LABEL.state[f.state] + '</p>' +
+      (sum(items) ? '<h2>الأجهزة</h2><p>' + itemText(items, DB.meta.items) + '</p>' : '') +
+      (at ? '<div class="path">' + ['طلب', 'زيارة', 'طلبية', 'استلام'].map(function (t, i) { return '<span class="' + (i < at ? 'on' : '') + '">' + t + '</span>'; }).join('') + '</div>' : '') +
+      (f.state === 'done' ? '<p>تاريخ القافلة: ' + esc(f.visit.convoy) + '</p>' : '') +
+      (f.state === 'seasonal' && sum(items) ? '<p class="note">أسرة موسمية، لذلك لا تدخل أجهزتها في الزيارات والطلبية.</p>' : '') +
+      (next ? button('cta', next[0], next[1], next[2]) : '') +
+      '<h2>الشنط</h2><p>' + (f.bags ? bagText(f.bags) + ' كل توزيعة. استلمت: ' + (DB.meta.months.filter(function (m, i) { return f.months[i]; }).join('، ') || 'لم تستلم بعد') : 'ليست في قائمة التعبئة') + '</p>' +
+      '<h2>البيانات</h2><dl>' + info.filter(function (r) { return r[1]; }).map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl>' +
+      button('cta alt', 'editFamily', f.id + ':1', 'تعديل البيانات')
+  };
+};
+ACTIONS.openFamily = function (id) { go('family', Number(id)); };
+ACTIONS.addToOrder = function (id) { setInOrder(Number(id), true); go('order'); };
+</script>

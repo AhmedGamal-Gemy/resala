@@ -1,0 +1,67 @@
+<script>
+/* Small building blocks shared by all screens. */
+var $ = function (id) { return document.getElementById(id); };
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+function sum(list) { return list.reduce(function (a, b) { return a + b; }, 0); }
+function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+function copy(v) { return JSON.parse(JSON.stringify(v)); }
+function money(n) { return n.toLocaleString('en') + ' جنيه'; }
+function famCount(n) {
+  return n === 0 ? 'لا توجد أسر' : n === 1 ? 'أسرة واحدة' : n === 2 ? 'أسرتان' : n % 100 >= 3 && n % 100 <= 10 ? n + ' أسر' : n + ' أسرة';
+}
+function people(n) { return n === 1 ? 'فرد واحد' : n === 2 ? 'فردان' : n >= 3 && n <= 10 ? n + ' أفراد' : n + ' فردًا'; }
+function bagText(n) { return n === 2 ? 'شنطتين' : n === 1 ? 'شنطة واحدة' : 'لا يوجد'; }
+function itemText(list, names) {
+  return list.map(function (n, i) { return n ? names[i] + (n > 1 ? ' × ' + n : '') : ''; }).filter(Boolean).join('، ') || 'لا يوجد';
+}
+function famName(f) { return f.listName || f.father || f.mother || 'MA' + f.id; }
+
+var LABEL = {
+  state: { none: 'بدون أجهزة', unrated: 'لم تُقيّم', notEligible: 'غير مستحقة', visit: 'محتاجة زيارة', later: 'زيارة مؤجلة', ready: 'جاهزة للطلبية',
+    ordered: 'في الطلبية', done: 'استلمت الأجهزة', cancelled: 'ملغية', seasonal: 'موسمية' },
+  cls: { A: 'A (0-750)', B: 'B (750-1500)', high: 'دخل مرتفع', seasonYes: 'مستحق', seasonNo: 'غير مستحق' }
+};
+
+/* data-a = action name, data-x = its value. main.html sends every click to ACTIONS. */
+function button(cls, action, value, text, more) {
+  return '<button class="' + cls + '" data-a="' + action + '" data-x="' + esc(value) + '" ' + (more || '') + '>' + text + '</button>';
+}
+function chips(action, options, current) {
+  return '<div class="chips">' + options.map(function (o) {
+    return button('', action, o[0], esc(o[1]), 'aria-pressed="' + (o[0] === current) + '"');
+  }).join('') + '</div>';
+}
+function select(id, options, current, empty) {
+  if (current && options.indexOf(current) < 0) options = options.concat(current);
+  return '<select id="' + id + '" data-f="' + id + '"><option value="">' + (empty || 'اختر') + '</option>' + options.map(function (o) {
+    return '<option value="' + esc(o) + '"' + (o === current ? ' selected' : '') + '>' + esc(o.trim()) + '</option>';
+  }).join('') + '</select>';
+}
+function field(id, label, value, more) {
+  return '<label for="' + id + '">' + label + '</label><input class="t" id="' + id + '" data-f="' + id + '" value="' + esc(value) + '" autocomplete="off" ' + (more || '') + '>';
+}
+
+/* Quantity list. Shows only what is in use until the person asks for the rest. */
+function steppers(group, names, list, showAll) {
+  var hidden = 0;
+  var rows = names.map(function (n, i) {
+    if (!list[i] && !showAll) { hidden++; return ''; }
+    return '<div class="step"><span>' + n + '</span><div>' + button('', 'qty', group + ':' + i + ':-1', '−', 'aria-label="أقل ' + n + '"') +
+      '<output>' + list[i] + '</output>' + button('', 'qty', group + ':' + i + ':1', '+', 'aria-label="أكثر ' + n + '"') + '</div></div>';
+  }).join('');
+  return rows + (hidden ? button('cta alt', 'showAll', group, 'إضافة صنف') : '');
+}
+function familyRow(f, action, note) {
+  return button('row', action, f.id, '<span><b>' + esc(famName(f)) + '</b><small>MA' + f.id + '، ' + (note || esc(f.area || 'بدون منطقة') + '، ' + people(f.size)) +
+    '</small></span><span class="tag">' + LABEL.state[f.state] + '</span>');
+}
+
+var toastTimer;
+function toast(text, undo) {
+  clearTimeout(toastTimer);
+  ACTIONS.undo = function () { $('toast').hidden = true; undo(); };
+  $('toast').innerHTML = '<span>' + esc(text) + '</span>' + (undo ? '<button data-a="undo">تراجع</button>' : '');
+  $('toast').hidden = false;
+  toastTimer = setTimeout(function () { $('toast').hidden = true; }, 7000);
+}
+</script>

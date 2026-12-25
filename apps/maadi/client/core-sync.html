@@ -1,0 +1,99 @@
+<script>
+/*
+ * Talks to the server. Saves go one batch at a time, in order. If the connection drops,
+ * the same batch is sent again with the same id, and the server never applies it twice.
+ */
+function call(name) {
+  var args = [].slice.call(arguments, 1);
+  return new Promise(function (ok, no) {
+    var run = google.script.run.withSuccessHandler(ok).withFailureHandler(no);
+    run[name].apply(run, args);
+  });
+}
+
+var NET = { sending: false, polling: false, failed: 0, denied: false, timer: 0, lastTouch: Date.now() };
+
+function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2); }
+
+/* Resolves with the result of the (single) edit: {ok, id} or {ok:false, code, message, more}. */
+function save(op) {
+  return new Promise(function (done) {
+    DB.pending.push({ opId: newId(), ops: [op], done: done });
+    showNet();
+    sendNext();
+  });
+}
+
+function sendNext() {
+  if (NET.sending || NET.denied || !DB.pending.length) return;
+  NET.sending = true;
+  var batch = DB.pending[0];
+  call('apiApply', BOOT.key, batch.opId, batch.ops, DB.stamp).then(function (r) {
+    NET.sending = false;
+    if (r.busy) return retry();
+    NET.failed = 0;
+    DB.pending.shift();
+    receive(r.sync);
+    batch.done(r.results[0]);
+    refresh();
+    sendNext();
+  }, function (e) {
+    NET.sending = false;
+    if (isDenied(e)) return;
+    NET.failed++;
+    retry();
+  });
+}
+function retry() {
+  showNet();
+  setTimeout(sendNext, Math.min(15000, 700 * Math.pow(2, NET.failed)) + Math.random() * 500);
+}
+
+function isDenied(e) {
+  if (String(e && e.message).indexOf('DENIED') < 0) return false;
+  NET.denied = true;
+  $('app').innerHTML = '<p class="note">انتهت صلاحية هذا الرابط. اطلب رابطًا جديدًا من المسؤول.</p>';
+  return true;
+}
+
+/* Every 5 seconds while in use, every 15 when idle, never when the page is hidden. */
+function poll() {
+  clearTimeout(NET.timer);
+  if (document.hidden || NET.denied) return;
+  var next = function () { NET.timer = setTimeout(poll, Date.now() - NET.lastTouch < 60000 ? 5000 : 15000); };
+  if (NET.sending || NET.polling) return next();
+  NET.polling = true;
+  var asked = DB.stamp;
+  call('apiSync', BOOT.key, asked).then(function (sync) {
+    NET.polling = false;
+    NET.failed = 0;
+    // A save finished while this was in the air: its answer is newer, so drop this one.
+    if (DB.stamp === asked && receive(sync)) refresh(); else showNet();
+    next();
+  }, function (e) {
+    NET.polling = false;
+    if (isDenied(e)) return;
+    NET.failed++;
+    showNet();
+    next();
+  });
+}
+
+function showNet() {
+  var el = $('net');
+  if (!el) return;
+  el.className = NET.failed ? 'off' : '';
+  el.textContent = NET.failed ? 'لا يوجد اتصال، نحاول مرة أخرى' : DB.pending.length ? 'جارٍ الحفظ…' : 'محفوظ';
+}
+
+document.addEventListener('visibilitychange', poll);
+window.addEventListener('online', poll);
+window.addEventListener('beforeunload', function (e) { if (DB.pending.length) e.preventDefault(); });
+['pointerdown', 'keydown'].forEach(function (t) {
+  document.addEventListener(t, function () {
+    var idle = Date.now() - NET.lastTouch > 60000;
+    NET.lastTouch = Date.now();
+    if (idle) poll();
+  }, true);
+});
+</script>

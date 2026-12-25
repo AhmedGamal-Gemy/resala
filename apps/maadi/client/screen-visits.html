@@ -1,0 +1,45 @@
+<script>
+/* Visits: who is waiting, then record what was found at home. */
+var VISIT = null;
+
+SCREENS.visits = function () {
+  var list = inState('visit', 'later').sort(function (a, b) { return a.area.localeCompare(b.area) || a.id - b.id; });
+  return {
+    title: 'زيارات مطلوبة',
+    body: list.length ? '<p class="dim">اضغط على الأسرة لتسجيل الزيارة.</p>' + list.map(function (f) {
+      return familyRow(f, 'openVisit', esc(f.area) + '، طلبت: ' + itemText(f.items, DB.meta.items));
+    }).join('') : '<p class="note">كل الزيارات تمت.</p>'
+  };
+};
+SCREENS.visit = function () {
+  var f = family(VISIT.id), off = VISIT.saving ? 'disabled' : '';
+  return {
+    title: 'زيارة ' + esc(f ? famName(f) : ''), still: true,
+    body: '<p>عدّل الكميات حسب ما رأيته في البيت.</p>' + steppers('items', DB.meta.items, VISIT.v.items, VISIT.all.items) +
+      '<h2>أجهزة تالفة سنستلمها</h2>' + steppers('damaged', DB.meta.damaged, VISIT.v.damaged, VISIT.all.damaged) +
+      '<p class="err" role="alert">' + esc(VISIT.error) + '</p>' +
+      button('cta', 'saveVisit', 'نعم', VISIT.saving ? 'جارٍ الحفظ…' : 'تمت الزيارة', off) + button('cta alt', 'saveVisit', 'مؤجل', 'تأجيل الزيارة', off) + button('cta alt', 'saveVisit', 'ملغي', 'إلغاء الطلب', off)
+  };
+};
+ACTIONS.openVisit = function (id) {
+  var f = family(Number(id)), seen = f.visit && f.visit.result === 'نعم' ? f.visit : f;
+  VISIT = { id: f.id, was: copy(f.visit), v: { items: copy(seen.items), damaged: copy(seen.damaged) }, all: {}, error: '', saving: false };
+  go('visit', f.id);
+};
+ACTIONS.saveVisit = function (result) {
+  var visit = VISIT;
+  visit.saving = true; visit.error = '';
+  draw();
+  save({ type: 'saveVisit', id: visit.id, result: result, items: visit.v.items, damaged: visit.v.damaged, was: visit.was }).then(function (r) {
+    var here = VISIT === visit && VIEW.name === 'visit';
+    visit.saving = false;
+    if (r.ok) {
+      if (here) go('visits');
+      return toast({ 'نعم': sum(visit.v.items) ? 'تمت الزيارة، والأسرة جاهزة للطلبية' : 'تمت الزيارة، ولا تحتاج أجهزة', 'مؤجل': 'تم تأجيل الزيارة', 'ملغي': 'تم إلغاء الطلب' }[result]);
+    }
+    if (!here) return toast('لم يتم الحفظ: ' + r.message);
+    if (r.code === 'CONFLICT') { ACTIONS.openVisit(visit.id); VISIT.error = r.message; } else visit.error = r.message;
+    draw();
+  });
+};
+</script>

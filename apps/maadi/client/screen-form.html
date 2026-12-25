@@ -1,0 +1,113 @@
+<script>
+/* Add or edit a family in four steps. FORM.was holds what the person saw, so the server can spot a clash. */
+var FORM = null;
+var FORM_KEYS = ['listName', 'father', 'mother', 'phone', 'village', 'area', 'guide', 'income', 'marital', 'size', 'type', 'cls', 'items', 'damaged'];
+var FORM_NAMES = { listName: 'اسم الأسرة في الكشف', father: 'رب المنزل', mother: 'ربة المنزل', phone: 'التليفون', village: 'القرية', area: 'المنطقة', guide: 'الدليل',
+  income: 'الدخل', marital: 'الحالة الاجتماعية', size: 'عدد الأفراد', type: 'نوع الاستكشاف', cls: 'التقييم', items: 'الأجهزة', damaged: 'التالف' };
+var GENERAL = 'عام', SEASONAL = 'موسمي';
+
+function openForm(f, step) {
+  var v = { fatherId: '', motherId: '' };
+  FORM_KEYS.forEach(function (k) {
+    v[k] = f ? copy(f[k]) : { size: 4, type: GENERAL, items: DB.meta.items.map(function () { return 0; }), damaged: DB.meta.damaged.map(function () { return 0; }) }[k] || '';
+  });
+  FORM = { id: f ? f.id : 0, step: step || 1, v: v, was: copy(v), all: {}, error: '', problem: null, saving: false, hasFatherId: f && f.hasFatherId, hasMotherId: f && f.hasMotherId };
+  go('form', FORM.id);
+}
+function classOptions(type) {
+  return (type === SEASONAL ? ['seasonYes', 'seasonNo'] : ['A', 'B', 'high']).map(function (c) { return [c, LABEL.cls[c]]; }).concat([['', 'لاحقًا']]);
+}
+var FORM_STEPS = [
+  ['من هي الأسرة؟', function (v) {
+    var id = function (has) { return 'inputmode="numeric" maxlength="14"' + (has ? ' placeholder="مسجل. اكتب رقمًا جديدًا لتغييره"' : ''); };
+    return field('listName', 'اسم الأسرة في الكشف', v.listName) + field('father', 'رب المنزل', v.father) + field('fatherId', 'الرقم القومي للأب', v.fatherId, id(FORM.hasFatherId)) +
+      field('mother', 'ربة المنزل', v.mother) + field('motherId', 'الرقم القومي للأم', v.motherId, id(FORM.hasMotherId)) + field('phone', 'التليفون', v.phone, 'inputmode="tel" maxlength="11"');
+  }],
+  ['أين تعيش وكم فردًا؟', function (v) {
+    return '<label for="area">المنطقة</label>' + select('area', DB.meta.areas, v.area) + field('village', 'القرية', v.village) + field('guide', 'اسم الدليل', v.guide) +
+      '<div class="step" style="margin-top:12px"><span>عدد الأفراد</span><div>' + button('', 'size', -1, '−', 'aria-label="أقل"') + '<output>' + v.size + '</output>' + button('', 'size', 1, '+', 'aria-label="أكثر"') + '</div></div>' +
+      '<label for="marital">الحالة الاجتماعية</label>' + select('marital', DB.meta.marital, v.marital) + field('income', 'صافي الدخل', v.income, 'inputmode="decimal"');
+  }],
+  ['التقييم والاحتياجات', function (v) {
+    return '<div class="q">نوع الاستكشاف</div>' + chips('type', [[GENERAL, GENERAL], [SEASONAL, SEASONAL]], v.type) + '<div class="q">التقييم</div>' + chips('cls', classOptions(v.type), v.cls) +
+      '<h2>ماذا تحتاج؟</h2>' + steppers('items', DB.meta.items, v.items, FORM.all.items) + '<h2>أجهزة تالفة عندها</h2>' + steppers('damaged', DB.meta.damaged, v.damaged, FORM.all.damaged);
+  }],
+  ['راجع قبل الحفظ', function (v) {
+    return '<dl class="note">' + FORM_KEYS.map(function (k) {
+      return v[k] === '' || (Array.isArray(v[k]) && !sum(v[k])) ? '' : '<dt>' + FORM_NAMES[k] + '</dt><dd>' + formText(k, v[k]) + '</dd>';
+    }).join('') + '</dl>';
+  }]
+];
+function formText(k, value) {
+  if (Array.isArray(value)) return itemText(value, DB.meta[k]);
+  return esc(k === 'cls' ? LABEL.cls[value] || 'لاحقًا' : value === '' ? 'فارغ' : value);
+}
+function formProblem() {
+  var p = FORM.problem;
+  if (!p) return '';
+  if (p.code === 'DUPLICATE') return '<p class="note">إذا كنت متأكدًا أنها أسرة مختلفة:</p>' + button('cta alt', 'saveAnyway', '', 'حفظ رغم التكرار');
+  return Object.keys(p.now).map(function (k) {
+    return '<div class="note"><b>' + FORM_NAMES[k] + '</b><p>المسجل الآن: ' + formText(k, p.now[k]) + '<br>تعديلك: ' + formText(k, FORM.v[k]) + '</p></div>';
+  }).join('') + button('cta alt', 'useTheirs', '', 'استخدم المسجل الآن') + button('cta alt', 'useMine', '', 'احتفظ بتعديلي');
+}
+SCREENS.form = function () {
+  var s = FORM_STEPS[FORM.step - 1], last = FORM.step === FORM_STEPS.length;
+  return {
+    title: s[0], still: true,
+    body: '<div class="dim">' + (FORM.id ? 'تعديل MA' + FORM.id + '، ' : '') + 'خطوة ' + FORM.step + ' من 4</div><div class="bar"><i style="width:' + FORM.step * 25 + '%"></i></div>' + s[1](FORM.v) +
+      '<p id="err" class="err" role="alert">' + esc(FORM.error) + '</p>' + formProblem() +
+      button('cta', 'formNext', '', FORM.saving ? 'جارٍ الحفظ…' : last ? 'حفظ' : 'التالي', FORM.saving ? 'disabled' : '')
+  };
+};
+function formCheck() {
+  var v = FORM.v;
+  if (FORM.step === 1) {
+    if (!(v.listName + v.father + v.mother).trim()) return 'اكتب اسمًا واحدًا على الأقل.';
+    if ([v.fatherId, v.motherId].some(function (x) { return x && !/^\d{14}$/.test(x); })) return 'الرقم القومي يجب أن يكون 14 رقمًا.';
+    if (v.phone && !/^01\d{9}$/.test(v.phone)) return 'التليفون يجب أن يكون 11 رقمًا ويبدأ بـ 01.';
+  }
+  if (FORM.step === 2 && !v.area) return 'اختر المنطقة.';
+  if (FORM.step === 2 && v.income !== '' && isNaN(Number(v.income))) return 'الدخل يجب أن يكون رقمًا.';
+  return '';
+}
+function formSave(force) {
+  var v = copy(FORM.v), form = FORM, op;
+  if (v.income !== '') v.income = Number(v.income);
+  if (form.id) {
+    op = { type: 'editFamily', id: form.id, set: {}, was: {}, force: force };
+    Object.keys(v).forEach(function (k) { if (!same(v[k], form.was[k])) { op.set[k] = v[k]; op.was[k] = form.was[k]; } });
+    if (!Object.keys(op.set).length) return go('family', form.id);
+  } else op = { type: 'addFamily', family: v, force: force };
+  form.saving = true; form.error = ''; form.problem = null;
+  draw();
+  save(op).then(function (r) {
+    form.saving = false;
+    if (r.ok) {
+      if (FORM === form && VIEW.name === 'form') go('family', form.id || r.id);
+      return toast(form.id ? 'تم حفظ التعديل' : 'تم حفظ الأسرة بكود MA' + r.id);
+    }
+    form.error = r.message;
+    form.problem = r.code === 'CONFLICT' || r.code === 'DUPLICATE' ? { code: r.code, now: (r.more && r.more.now) || {} } : null;
+    if (FORM === form && VIEW.name === 'form') draw(); else toast('لم يتم الحفظ: ' + r.message);
+  });
+}
+function settle(mine) {
+  var now = FORM.problem.now;
+  Object.keys(now).forEach(function (k) { FORM.was[k] = copy(now[k]); if (!mine) FORM.v[k] = copy(now[k]); });
+  FORM.problem = null; FORM.error = '';
+}
+ACTIONS.newFamily = function () { openForm(null, 1); };
+ACTIONS.editFamily = function (x) { var p = x.split(':'); openForm(family(Number(p[0])), Number(p[1])); };
+ACTIONS.formNext = function () {
+  FORM.error = formCheck();
+  if (FORM.error) return draw();
+  if (FORM.step < FORM_STEPS.length) { FORM.step++; return draw(true); }
+  formSave(false);
+};
+ACTIONS.saveAnyway = function () { formSave(true); };
+ACTIONS.useMine = function () { settle(true); formSave(false); };
+ACTIONS.useTheirs = function () { settle(false); draw(); };
+ACTIONS.size = function (x) { FORM.v.size = Math.min(30, Math.max(1, FORM.v.size + Number(x))); draw(); };
+ACTIONS.type = function (x) { if (FORM.v.type !== x) { FORM.v.type = x; FORM.v.cls = ''; } draw(); };
+ACTIONS.cls = function (x) { FORM.v.cls = x; draw(); };
+</script>
