@@ -1,5 +1,7 @@
 # Maadi convoy app: migration docs
 
+**First priority: simplicity.** The owner's main complaint is that the sheet is complex and hard to use. When a feature makes a screen harder, simplicity wins.
+
 **Goal:** replace direct editing of the "المعادي" Google Sheet with an Apps Script web app (Arabic, RTL) that is fast, handles several people editing at once, and keeps everyone's edits in sync.
 
 **Status (25 Dec 2026):** documentation only. No app code yet, and no sheet was changed.

@@ -45,6 +45,8 @@ is actually requested. **No specific app has been started here yet.**
   (المعادي 2027) with an Apps Script web UI. Goals: fast, concurrent users,
   edits synced between them. Step one is documentation, before any code.
   This supersedes "No specific app has been started here yet" above.
+- **Ahmed's main issue is user experience:** the sheet is too complex and
+  has no simple UI. Simplicity comes before every other goal.
 - Docs live in `docs/maadi/`; start at its `README.md`.
 - Recommended, **not yet confirmed by Ahmed**: Apps Script + private Sheet,
   storage behind one module so it can move to Firestore.

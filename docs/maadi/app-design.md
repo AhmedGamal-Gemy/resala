@@ -12,6 +12,19 @@ Apps Script + a private Google Sheet, with all storage behind one module so it c
 | Others see an edit | about 5 s; 10 s or more under load (estimate) | 1-2 s is required |
 | Offline | weak | needed in the field |
 
+## Simple (comes first)
+
+- Home shows tasks, not tables: new family, bags, visits, convoy order.
+- Phone first, large buttons, everyday Arabic. No column codes.
+- One question group per screen. A new family takes four short steps.
+- Each family page shows one next action.
+- Never type a family code. Pick from a list or search by name.
+- Calculate what can be calculated (bags, totals) and hide what does not apply.
+- Every tap that changes data can be undone.
+- Sync stays invisible unless two people change the same field.
+
+A clickable prototype with made-up data exists outside this repo. Test it with two or three real users before building.
+
 ## Fast
 
 - Load the family list once, then search and filter in the browser.
