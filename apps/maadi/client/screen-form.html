@@ -23,7 +23,7 @@ function openForm(f, step, start) {
   Object.keys(start || {}).forEach(function (k) { if (!v[k]) { v[k] = start[k]; filled = true; } });
   FORM = {
     id: f ? f.id : 0, step: step, v: v, was: was, opened: '', filled: filled,
-    shown: {}, more: !!f, bride: hasBride(was), error: null, problem: null, leaving: null
+    bride: hasBride(was), error: null, problem: null, leaving: null
   };
   FORM.opened = JSON.stringify([v, FORM.bride]);
   go('form', FORM.id);
@@ -54,10 +54,13 @@ function formFoot() {
 function showFormError(error) {
   FORM.error = error;
   if (error.key && !FORM.id) FORM.step = 1 + SECTIONS.findIndex(function (s) { return s.keys.indexOf(error.key) >= 0; });
-  if (BRIDE_KEYS.concat('services').indexOf(error.key) >= 0) FORM.more = true;
   draw();
   var el = $(error.key);
-  if (!el) return;
+  if (!el) { // chips have no single field to point at: say it above the button
+    FORM.error = { text: error.text };
+    $('foot').innerHTML = formFoot();
+    return;
+  }
   el.setAttribute('aria-invalid', 'true');
   el.setAttribute('aria-describedby', 'err');
   var box = el.closest('.step') || el.closest('.pair') || el;

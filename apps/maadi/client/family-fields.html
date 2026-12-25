@@ -4,7 +4,7 @@ var FIELD_NAMES = {
   listName: 'اسم الأسرة في الكشف', father: 'رب المنزل', fatherId: 'الرقم القومي للأب', mother: 'ربة المنزل', motherId: 'الرقم القومي للأم',
   phone: 'التليفون', area: 'المنطقة', village: 'القرية', guide: 'اسم الدليل',
   size: 'عدد الأفراد', marital: 'الحالة الاجتماعية', income: 'صافي الدخل',
-  date: 'تاريخ الاستكشاف', type: 'نوع الاستكشاف', cls: 'التقييم', items: 'الأجهزة المطلوبة', damaged: 'أجهزة تالفة عندها',
+  date: 'تاريخ الاستكشاف', type: 'نوع الاستكشاف', cls: 'التقييم', items: 'المساعدات العينية', damaged: 'التالف',
   bride: 'اسم العروسة', brideId: 'الرقم القومي للعروسة', groom: 'اسم العريس', brideStatus: 'حالة العروسة',
   engagement: 'ميعاد الخطوبة', wedding: 'ميعاد الزواج',
   services: 'خدمات أخرى', projectType: 'نوع المشروع', projectGrade: 'درجة الاستحقاق', notes: 'ملاحظات'
@@ -15,11 +15,11 @@ var BRIDE_KEYS = ['bride', 'brideId', 'groom', 'brideStatus', 'engagement', 'wed
 var SECTIONS = [
   { name: 'بيانات الأسرة', keys: ['listName', 'father', 'fatherId', 'mother', 'motherId', 'phone'] },
   { name: 'السكن وعدد الأفراد', keys: ['area', 'village', 'guide', 'size', 'marital', 'income'] },
-  { name: 'التقييم والاحتياجات', keys: ['date', 'type', 'cls', 'items', 'damaged'] },
-  { name: 'إضافي', keys: BRIDE_KEYS.concat('services', 'projectType', 'projectGrade', 'notes') }
+  { name: 'التقييم والاحتياجات', keys: ['date', 'type', 'cls', 'items', 'damaged', 'notes'] },
+  { name: 'العروسة والخدمات', keys: BRIDE_KEYS.concat('services', 'projectType', 'projectGrade') }
 ];
 var CLASS_NAMES = {
-  A: 'A (0-750)', B: 'B (750-1500)', high: 'دخل مرتفع', seasonYes: 'مستحق شنط', seasonNo: 'غير مستحق', '': 'لم تُقيّم'
+  A: 'A (0-750)', B: 'B (750-1500)', high: 'الدخل عالي جدًا', seasonYes: 'مستحق شنط', seasonNo: 'غير مستحق', '': 'لم تُقيّم'
 };
 var GENERAL = 'عام', SEASONAL = 'موسمي';
 
@@ -43,10 +43,10 @@ function showValue(key, value) {
     return Number(d) + '/' + Number(m) + '/' + y;
   });
 }
-/* "always" = a field to show even when it is empty. */
+/* always = {field: what to say when it is empty}. Other empty fields are left out. */
 function details(f, keys, always) {
   return '<dl>' + keys.map(function (k) {
-    var text = showValue(k, f[k]) || (k === always ? 'غير مكتوب' : '');
+    var text = showValue(k, f[k]) || (always && always[k]) || '';
     return text ? '<dt>' + FIELD_NAMES[k] + '</dt><dd>' + bdi(text) + '</dd>' : '';
   }).join('') + '</dl>';
 }

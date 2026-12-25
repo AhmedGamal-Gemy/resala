@@ -50,7 +50,8 @@ phones('add a family on one phone, see it on the other', async (a, b, shot, app)
   await a.fill('#size', '٥'); await tap(a, 'أكثر عدد الأفراد'); assert.equal(await a.inputValue('#size'), '6');
   await a.fill('#income', '٢٥٠'); await tap(a, 'بالسالب'); await tap(a, 'التالي');
   await a.fill('#date', '2026-12-18'); await tap(a, 'A (0-750)');
-  await a.selectOption('#add-items', { label: 'سرير 120' }); await tap(a, 'أكثر سرير 120');
+  assert.equal(await a.locator('[aria-label="المساعدات العينية"] button').count(), 17); assert.equal(await a.locator('[aria-label="التالف"] button').count(), 6);
+  await tap(a, 'سرير 120'); await tap(a, 'أكثر سرير 120');
   assert.equal(await a.locator('.step').count(), 1); await shot(a, '04-step3'); await tap(a, 'التالي'); await shot(a, '05-review');
   await a.goBack(); await see(a, 'خطوة 3 من 4'); await tap(a, 'التالي'); // the phone's Back button goes one step back
   await tap(a, 'حفظ'); await see(a, 'تم حفظ الأسرة بكود MA1007'); await shot(a, '06-family');
@@ -101,14 +102,14 @@ phones('leaving a changed form asks first', async (a, b, shot) => {
 });
 
 phones('bride, services, project and notes', async (a, b, shot, app) => {
-  await openFamily(a, 'أسرة أم سلمى'); await editPart(a, 'إضافي'); await tap(a, 'نعم');
+  await openFamily(a, 'أسرة أم سلمى'); await editPart(a, 'العروسة والخدمات'); await tap(a, 'نعم');
   await a.fill('#bride', 'عروسة تجربة'); await tap(a, 'لا'); assert.equal(await a.locator('#bride').count(), 0);
   await tap(a, 'نعم'); assert.equal(await a.inputValue('#bride'), 'عروسة تجربة'); // a wrong tap loses nothing
   await a.selectOption('#brideStatus', 'مخطوبة'); await a.fill('#engagement', '2026-11-01'); await a.fill('#wedding', 'بعد العيد');
   await tap(a, 'أسقف'); assert.equal(await a.locator('#projectType').count(), 0);
   await tap(a, 'مشروع'); await a.fill('#projectType', 'ماكينة خياطة'); await a.selectOption('#projectGrade', 'A');
-  await a.fill('#notes', 'ملاحظة خاصة'); await shot(a, '11-extra');
-  await tap(a, 'حفظ'); await see(a, 'تم حفظ التعديل'); await see(a, 'ملاحظة خاصة'); await shot(a, '12-family-extra');
+  await shot(a, '11-extra'); await tap(a, 'حفظ'); await see(a, 'تم حفظ التعديل');
+  await editPart(a, 'التقييم والاحتياجات'); await a.fill('#notes', 'ملاحظة خاصة'); await tap(a, 'حفظ'); await see(a, 'ملاحظة خاصة'); await shot(a, '12-family-extra');
   const row = cells(app, 1002);
   assert.deepEqual([row[15], row[18], row[20], row[51], row[54], row[60], row[61], row[62]],
     ['عروسة تجربة', 'مخطوبة', 'بعد العيد', 'ملاحظة خاصة', true, true, 'ماكينة خياطة', 'A']);
@@ -116,15 +117,15 @@ phones('bride, services, project and notes', async (a, b, shot, app) => {
 });
 
 phones('bride "no" saves no bride', async (a, b, shot, app) => {
-  await openFamily(a, 'أسرة أم سلمى'); await editPart(a, 'إضافي'); await tap(a, 'نعم'); await a.fill('#bride', 'عروسة'); await tap(a, 'لا');
-  await a.fill('#notes', 'x'); await tap(a, 'حفظ'); await see(a, 'تم حفظ التعديل');
+  await openFamily(a, 'أسرة أم سلمى'); await editPart(a, 'العروسة والخدمات'); await tap(a, 'نعم'); await a.fill('#bride', 'عروسة'); await tap(a, 'لا');
+  await tap(a, 'أسقف'); await tap(a, 'حفظ'); await see(a, 'تم حفظ التعديل');
   assert.equal(cells(app, 1002)[15], '');
 });
 
 phones('odd old values are shown, and an unrelated edit leaves them alone', async (a, b, shot, app) => {
   const row = () => JSON.stringify(cells(app, 1005)), before = row();
   await openFamily(a, 'أم نور'); await see(a, 'بطانية (واحدة)'); await shot(a, '13-odd');
-  for (const part of ['بيانات الأسرة', 'السكن وعدد الأفراد', 'التقييم والاحتياجات', 'إضافي']) {
+  for (const part of ['بيانات الأسرة', 'السكن وعدد الأفراد', 'التقييم والاحتياجات', 'العروسة والخدمات']) {
     await editPart(a, part); await shot(a, '14-odd-' + part); await tap(a, 'حفظ'); await a.locator('dl').first().waitFor();
   }
   assert.equal(row(), before);
@@ -186,6 +187,20 @@ phones('the connection drops during a save: it is sent later, once', async (a, b
 });
 
 test('the pasted version (dist/) works in the browser too', () => withPhones(newServer({ root: require('../tools/bundle')() }), async (a, b) => {
-  await openFamily(a, 'أسرة أم آدم'); await tap(a, 'تقييم الأسرة'); await tap(a, 'دخل مرتفع'); await tap(a, 'حفظ'); await see(a, 'تم حفظ');
-  await b.locator('.row', { hasText: 'أم آدم' }).getByText('دخل مرتفع').waitFor();
+  await openFamily(a, 'أسرة أم آدم'); await tap(a, 'تقييم الأسرة'); await tap(a, 'الدخل عالي جدًا'); await tap(a, 'حفظ'); await see(a, 'تم حفظ');
+  await b.locator('.row', { hasText: 'أم آدم' }).getByText('الدخل عالي جدًا').waitFor();
 }));
+
+phones('a quick second tap on minus never changes another item', async (a, b, shot, app) => {
+  await openFamily(a, 'أسرة أم سلمى'); await editPart(a, 'التقييم والاحتياجات');
+  await tap(a, 'سرير 120'); await tap(a, 'مرتبة 120');
+  await a.getByRole('button', { name: 'أقل سرير 120' }).dblclick();
+  assert.deepEqual(await a.evaluate(() => FORM.v.items.slice(0, 2)), [1, 1]);
+  await tap(a, 'سرير 120'); await tap(a, 'حفظ'); await see(a, 'تم حفظ التعديل');
+  assert.deepEqual(cells(app, 1002).slice(21, 23).map(Number), [0, 1]);
+});
+
+phones('a refusal about chips is still shown', async (a) => {
+  await openFamily(a, 'أسرة أم سلمى'); await editPart(a, 'التقييم والاحتياجات');
+  await a.evaluate(() => showFormError({ key: 'items', text: 'رسالة تجربة' })); await see(a, 'رسالة تجربة');
+});

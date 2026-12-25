@@ -12,9 +12,6 @@ document.addEventListener('input', function (e) {
   clearFormError();
   if ($('alike')) $('alike').innerHTML = alikeHint();
 });
-document.addEventListener('change', function (e) {
-  if (e.target.dataset.add && e.target.value) setQuantity(e.target.dataset.add, e.target.value, 1);
-});
 /* Enter moves to the next field, like the phone's "next" key. */
 document.addEventListener('keydown', function (e) {
   if (e.key !== 'Enter' || e.isComposing || e.target.tagName !== 'INPUT' || VIEW.name !== 'form') return;

@@ -12,17 +12,15 @@ function pick(key, options) {
   });
 }
 
-/* Quantities: the chosen items, and one list to add another. */
+/* Quantities: every item is in view. A tap chooses it, and each chosen one gets its number below. */
 function quantities(key) {
   var names = DB.meta.names[key], list = FORM.v[key];
-  var isShown = function (i) { return list[i] || FORM.shown[key + i]; };
-  var rest = names.map(function (n, i) { return isShown(i) ? '' : '<option value="' + i + '">' + n + '</option>'; }).join('');
-  return '<h2>' + FIELD_NAMES[key] + '</h2>' + names.map(function (n, i) {
-    if (!isShown(i)) return '';
+  var options = names.map(function (n, i) { return [key + ':' + i, n]; });
+  return chips('chooseItem', FIELD_NAMES[key], options, function (x) { return list[x.split(':')[1]]; }) + names.map(function (n, i) {
+    if (!list[i]) return '';
     if (typeof list[i] === 'string') return oddQuantity(key, i, n);
     return stepper(n, '<output>' + list[i] + '</output>', 'quantity', key + ':' + i + ':');
-  }).join('') + (rest ? '<select class="add" id="add-' + key + '" data-add="' + key + '" aria-label="إضافة إلى ' + FIELD_NAMES[key] + '">' +
-    '<option value="">+ ' + (key === 'items' ? 'إضافة صنف' : 'إضافة جهاز تالف') + '</option>' + rest + '</select>' : '');
+  }).join('');
 }
 /* The sheet holds a word instead of a number. It stays until the person chooses to replace it. */
 function oddQuantity(key, i, name) {
@@ -67,24 +65,30 @@ var FORM_SECTIONS = [
     var classes = v.type === SEASONAL ? ['seasonYes', 'seasonNo', ''] : ['A', 'B', 'high', ''];
     return (FORM.filled ? '<p class="note">التاريخ أو النوع لم يكن مكتوبًا، فملأناه لك. راجعه قبل الحفظ.</p>' : '') +
       dateField('date', FIELD_NAMES.date, v.date) + pick('type', [[GENERAL, GENERAL], [SEASONAL, SEASONAL]]) +
-      pick('cls', classes.map(function (c) { return [c, CLASS_NAMES[c]]; })) + quantities('items') + quantities('damaged');
+      pick('cls', classes.map(function (c) { return [c, CLASS_NAMES[c]]; })) + quantities('items') + quantities('damaged') +
+      '<label for="notes">' + FIELD_NAMES.notes + '</label>' +
+      '<textarea id="notes" data-f="notes" rows="3" maxlength="2000">' + esc(v.notes) + '</textarea>';
   },
   function (v) {
-    var parts = SECTIONS.slice(0, 3).map(function (s) { return details(v, s.keys, 'phone'); }).join('');
-    var review = FORM.id ? '' : '<div class="note">' + parts + '</div>';
-    if (!FORM.more) return review + button('cta alt', 'showMore', '', 'إضافي: عروسة، خدمات، ملاحظات');
-    return review + brideFields() + serviceFields(v) + '<label for="notes">' + FIELD_NAMES.notes + '</label>' +
-      '<textarea id="notes" data-f="notes" rows="3" maxlength="2000">' + esc(v.notes) + '</textarea>';
+    var always = { phone: 'غير مكتوب', items: 'لا يوجد' };
+    var parts = SECTIONS.slice(0, 3).map(function (s) { return details(v, s.keys, always); }).join('');
+    return (FORM.id ? '' : '<div class="note">' + parts + '</div>') + brideFields() + serviceFields(v);
   }
 ];
 
-ACTIONS.showMore = function () { FORM.more = true; draw(); };
 function setQuantity(key, i, n) {
-  FORM.shown[key + i] = true; // stays in view even at 0
   FORM.v[key][i] = Math.min(20, Math.max(0, n));
   draw();
 }
-ACTIONS.quantity = function (x) { var p = x.split(':'); setQuantity(p[0], p[1], FORM.v[p[0]][p[1]] + Number(p[2])); };
+/* Stops at 1. Only the item's own button removes it, so a row never slides away under a quick second tap. */
+ACTIONS.quantity = function (x) {
+  var p = x.split(':');
+  setQuantity(p[0], p[1], Math.max(1, FORM.v[p[0]][p[1]] + Number(p[2])));
+};
+ACTIONS.chooseItem = function (x) {
+  var p = x.split(':'), now = FORM.v[p[0]][p[1]];
+  if (typeof now !== 'string') setQuantity(p[0], p[1], now ? 0 : 1); // a word from the sheet is replaced only by its own button
+};
 ACTIONS.replaceOdd = function (x) { var p = x.split(':'); setQuantity(p[0], p[1], 1); };
 ACTIONS.size = function (x) { FORM.v.size = String(Math.min(30, Math.max(1, (Number(FORM.v.size) || 0) + Number(x)))); draw(); };
 /* Many incomes are negative, and some phone keypads have no minus key. */
